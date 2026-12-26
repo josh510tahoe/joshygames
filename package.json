@@ -1,0 +1,20 @@
+{
+  "name": "joshygames",
+  "version": "1.0.0",
+  "description": "JoshyGames — mobile-first multiplayer party games hub featuring SoundOff",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "serve": "node server.js",
+    "emulators": "firebase emulators:start",
+    "deploy": "firebase deploy --only hosting,firestore,storage"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "0.0.2",
+    "eslint": "^9.0.0"
+  }
+}

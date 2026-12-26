@@ -1,0 +1,268 @@
+{
+  "entities": {
+    "SoundOffRoom": {
+      "title": "SoundOff Room",
+      "description": "Minimal coordination and lobby metadata for a SoundOff game session (no voice media or secret prompts).",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "description": "4-letter uppercase invite code",
+          "maxLength": 4,
+          "pattern": "^[A-Z]{4}$"
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room creator",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "description": "Current game phase: lobby, recording, guessing, reveal, or finished",
+          "pattern": "^(lobby|recording|guessing|reveal|finished)$"
+        },
+        "gameNumber": {
+          "type": "integer",
+          "description": "Game session counter within this room (starts at 1, increments on Play Again)"
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Current round number (0 in lobby, 1..totalRounds during play)"
+        },
+        "totalRounds": {
+          "type": "integer",
+          "description": "Total number of rounds configured for this game (1..15)"
+        },
+        "playerUids": {
+          "type": "array",
+          "description": "Ordered list of unique UIDs of players who joined this room (1..12)"
+        },
+        "soundMakerUid": {
+          "type": "string",
+          "description": "UID of the active round Sound Maker (empty in lobby)",
+          "maxLength": 128
+        },
+        "soundMakerName": {
+          "type": "string",
+          "description": "Display nickname of the active round Sound Maker",
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "integer",
+          "description": "Epoch timestamp in milliseconds when room was created"
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Epoch timestamp in milliseconds of last room update"
+        }
+      },
+      "required": [
+        "roomCode",
+        "hostUid",
+        "status",
+        "gameNumber",
+        "roundNumber",
+        "totalRounds",
+        "playerUids",
+        "soundMakerUid",
+        "soundMakerName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SoundOffPlayer": {
+      "title": "SoundOff Player",
+      "description": "A player's profile inside a SoundOff room. Scores are derived deterministically from verified rounds and immutable guesses.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID",
+          "maxLength": 128
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Player chosen display nickname (1..24 characters)",
+          "maxLength": 24
+        },
+        "avatarColor": {
+          "type": "string",
+          "description": "Hex color token for player avatar",
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "isHost": {
+          "type": "boolean",
+          "description": "Whether this player is the room host"
+        },
+        "joinedAt": {
+          "type": "integer",
+          "description": "Epoch timestamp in milliseconds when player joined"
+        }
+      },
+      "required": ["uid", "nickname", "avatarColor", "isHost", "joinedAt"]
+    },
+    "SoundOffRound": {
+      "title": "SoundOff Round",
+      "description": "Member-only round state holding the 5 prompt words, recorded voice audio clip, and rules-verified revealed word.",
+      "type": "object",
+      "properties": {
+        "gameNumber": {
+          "type": "integer",
+          "description": "Game session counter within the room"
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Round number (1..15)"
+        },
+        "soundMakerUid": {
+          "type": "string",
+          "description": "UID of the Sound Maker for this round",
+          "maxLength": 128
+        },
+        "soundMakerName": {
+          "type": "string",
+          "description": "Display nickname of the Sound Maker for this round",
+          "maxLength": 24
+        },
+        "promptCategory": {
+          "type": "string",
+          "description": "Category label for the round word set",
+          "maxLength": 40
+        },
+        "promptWords": {
+          "type": "array",
+          "description": "5 candidate words (each string 1..48 chars)"
+        },
+        "audioDataUrl": {
+          "type": "string",
+          "description": "Short base64-encoded voice clip recorded by the Sound Maker (up to 4s)",
+          "maxLength": 450000
+        },
+        "audioMimeType": {
+          "type": "string",
+          "description": "MIME type of the recorded audio clip",
+          "maxLength": 64
+        },
+        "audioDurationMs": {
+          "type": "integer",
+          "description": "Clip duration in milliseconds (0..5000)"
+        },
+        "revealedWord": {
+          "type": "string",
+          "description": "Secret target word published only on reveal and verified against secrets/{roundId}",
+          "maxLength": 48
+        },
+        "createdAt": {
+          "type": "integer",
+          "description": "Epoch timestamp in milliseconds"
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Epoch timestamp in milliseconds"
+        }
+      },
+      "required": [
+        "gameNumber",
+        "roundNumber",
+        "soundMakerUid",
+        "soundMakerName",
+        "promptCategory",
+        "promptWords",
+        "audioDataUrl",
+        "audioMimeType",
+        "audioDurationMs",
+        "revealedWord",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SoundOffSecret": {
+      "title": "SoundOff Round Secret",
+      "description": "Immutable secret target word for a round, readable only by the active Sound Maker and Host.",
+      "type": "object",
+      "properties": {
+        "gameNumber": {
+          "type": "integer",
+          "description": "Game session counter within the room"
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Round number this secret belongs to"
+        },
+        "soundMakerUid": {
+          "type": "string",
+          "description": "UID of the player allowed to see the secret word during recording",
+          "maxLength": 128
+        },
+        "targetWord": {
+          "type": "string",
+          "description": "Secret target word chosen from the round's 5 promptWords",
+          "maxLength": 48
+        },
+        "createdAt": {
+          "type": "integer",
+          "description": "Epoch timestamp in milliseconds"
+        }
+      },
+      "required": ["gameNumber", "roundNumber", "soundMakerUid", "targetWord", "createdAt"]
+    },
+    "SoundOffGuess": {
+      "title": "SoundOff Guess",
+      "description": "A player's immutable locked-in guess for a round.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the guessing player",
+          "maxLength": 128
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Display nickname of the guessing player",
+          "maxLength": 24
+        },
+        "gameNumber": {
+          "type": "integer",
+          "description": "Game session counter within the room"
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Round number this guess belongs to"
+        },
+        "word": {
+          "type": "string",
+          "description": "Selected word from promptWords",
+          "maxLength": 48
+        },
+        "submittedAt": {
+          "type": "integer",
+          "description": "Epoch timestamp in milliseconds"
+        }
+      },
+      "required": ["uid", "nickname", "gameNumber", "roundNumber", "word", "submittedAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomCode}": {
+      "schema": "SoundOffRoom",
+      "description": "Minimal room lobby/state metadata keyed by 4-letter uppercase roomCode"
+    },
+    "/rooms/{roomCode}/players/{playerUid}": {
+      "schema": "SoundOffPlayer",
+      "description": "Member-gated player profiles within a SoundOff room"
+    },
+    "/rooms/{roomCode}/rounds/{roundId}": {
+      "schema": "SoundOffRound",
+      "description": "Member-gated round prompts, voice clips, and verified reveals keyed as g{gameNumber}_r{roundNumber}"
+    },
+    "/rooms/{roomCode}/secrets/{roundId}": {
+      "schema": "SoundOffSecret",
+      "description": "Secret target word for each round, keyed as g{gameNumber}_r{roundNumber}"
+    },
+    "/rooms/{roomCode}/guesses/{guessId}": {
+      "schema": "SoundOffGuess",
+      "description": "Immutable player guesses per round, keyed as g{gameNumber}_r{roundNumber}_{uid}"
+    }
+  }
+}

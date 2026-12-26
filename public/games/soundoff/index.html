@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SoundOff — JoshyGames</title>
+    <meta
+      name="description"
+      content="Record a 4-second sound effect on your phone and see if your friends can guess the secret word from a 5-word list."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles/tokens.css" />
+    <link rel="stylesheet" href="/games/soundoff/soundoff.css" />
+  </head>
+  <body>
+    <header class="game-topbar">
+      <a class="topbar-back" href="/" id="back-to-hub-link">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>JoshyGames</span>
+      </a>
+
+      <div class="topbar-right">
+        <span class="room-pill hidden" id="topbar-room-pill"></span>
+        <span class="demo-pill hidden" id="topbar-demo-pill">Demo</span>
+        <button type="button" class="btn-ghost topbar-leave hidden" id="leave-room-btn">Leave</button>
+      </div>
+    </header>
+
+    <main class="soundoff-shell">
+      <div id="status-banner" class="banner-alert is-error hidden" role="alert"></div>
+
+      <!-- STAGE 1: ENTRY -->
+      <section id="view-entry" class="stage-view">
+        <div class="entry-header">
+          <h1>SoundOff</h1>
+          <p>Make a 4-second sound effect. Everyone else listens and guesses the secret word.</p>
+        </div>
+
+        <div class="surface-card card-pad stack-md">
+          <div>
+            <label class="field-label" for="nickname-input">Your Nickname</label>
+            <input
+              id="nickname-input"
+              class="text-input"
+              type="text"
+              maxlength="24"
+              autocomplete="nickname"
+              placeholder="e.g. DJ Pickle"
+            />
+          </div>
+
+          <button type="button" class="btn btn-primary btn-block" id="host-room-btn">
+            Host New Room
+          </button>
+
+          <div class="divider-row"><span>or join a friend</span></div>
+
+          <form id="join-room-form" class="join-row">
+            <label class="sr-only" for="join-code-input">4-Letter Room Code</label>
+            <input
+              id="join-code-input"
+              class="text-input code-input"
+              type="text"
+              maxlength="4"
+              inputmode="text"
+              autocapitalize="characters"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="CODE"
+            />
+            <button type="submit" class="btn btn-secondary" id="join-room-btn">Join</button>
+          </form>
+
+          <p class="auth-footnote" id="entry-auth-note">
+            Hosting or joining an online room uses Google Sign-In so your nickname and scores stay synced.
+          </p>
+        </div>
+
+        <div class="demo-callout">
+          <div>
+            <h2>Want to try it solo first?</h2>
+            <p>Test recording, guessing, and scoring right away in single-device Demo Mode.</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-block" id="start-demo-btn">
+            Play Local Demo
+          </button>
+        </div>
+      </section>
+
+      <!-- STAGE 2: LOBBY -->
+      <section id="view-lobby" class="stage-view hidden">
+        <div class="surface-card card-pad stack-md">
+          <div class="code-hero">
+            <span class="code-caption">Room Code</span>
+            <div class="code-display" id="lobby-room-code">----</div>
+            <button type="button" class="btn btn-secondary btn-sm" id="copy-invite-btn">
+              Copy Invite Link
+            </button>
+          </div>
+
+          <div>
+            <div class="section-row">
+              <h2>Players (<span id="lobby-player-count">0</span>)</h2>
+              <span class="muted-hint">Up to 12</span>
+            </div>
+            <ul class="player-list" id="lobby-player-list"></ul>
+          </div>
+
+          <div id="host-lobby-controls" class="stack-sm hidden">
+            <div class="rounds-picker">
+              <span class="field-label" style="margin: 0">Rounds</span>
+              <div class="rounds-pills" role="group" aria-label="Number of rounds">
+                <button type="button" class="round-opt" data-rounds="3" id="rounds-3-btn">3</button>
+                <button type="button" class="round-opt is-active" data-rounds="5" id="rounds-5-btn">5</button>
+                <button type="button" class="round-opt" data-rounds="8" id="rounds-8-btn">8</button>
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-block" id="start-game-btn">
+              Start Game
+            </button>
+            <p class="muted-hint centered" id="lobby-host-tip">
+              Best with 2+ players on their phones.
+            </p>
+          </div>
+
+          <div id="guest-lobby-waiting" class="waiting-note hidden">
+            Waiting for the host to start the game...
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 3: RECORDING -->
+      <section id="view-recording" class="stage-view hidden">
+        <div class="round-banner">
+          <span class="round-tag" id="rec-round-tag">Round 1 of 5</span>
+          <span class="category-tag" id="rec-category-tag">Animals</span>
+        </div>
+
+        <!-- Sound Maker View -->
+        <div id="maker-record-panel" class="surface-card card-pad stack-md hidden">
+          <div class="role-heading">
+            <span class="role-kicker is-coral">You are the Sound Maker</span>
+            <h2>Make the highlighted sound</h2>
+            <p>No words allowed—only sound effects! Up to 4 seconds.</p>
+          </div>
+
+          <ul class="word-list" id="maker-word-list"></ul>
+
+          <div class="recorder-box">
+            <canvas id="record-waveform" class="waveform-canvas" width="420" height="72" aria-hidden="true"></canvas>
+            <div class="timer-bar-track">
+              <div class="timer-bar-fill" id="record-progress-fill"></div>
+            </div>
+            <div class="recorder-meta">
+              <span id="record-status-text">Ready to record</span>
+              <span class="mono-timer" id="record-timer-text">0.0s / 4.0s</span>
+            </div>
+
+            <button type="button" class="btn btn-primary btn-block record-cta" id="record-btn">
+              Hold or Tap to Record
+            </button>
+
+            <div id="record-preview-actions" class="preview-actions hidden">
+              <button type="button" class="btn btn-sky" id="preview-play-btn">Play Back</button>
+              <button type="button" class="btn btn-secondary" id="rerecord-btn">Re-record</button>
+              <button type="button" class="btn btn-mint btn-block" id="send-sound-btn">
+                Send Sound to Room
+              </button>
+            </div>
+
+            <div id="mic-fallback-box" class="mic-fallback hidden">
+              <p id="mic-fallback-msg">Microphone unavailable on this device.</p>
+              <button type="button" class="btn btn-secondary btn-block" id="synth-fallback-btn">
+                Generate Sample Sound Clip
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Guesser Waiting View -->
+        <div id="guesser-wait-panel" class="surface-card card-pad stack-md hidden">
+          <div class="wait-stage">
+            <div class="pulse-ring" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="22"></line>
+              </svg>
+            </div>
+            <h2 id="wait-maker-headline">Someone is recording...</h2>
+            <p>Get ready to listen closely. Here are this round’s 5 possible words:</p>
+          </div>
+
+          <ul class="word-list is-preview" id="wait-word-list"></ul>
+        </div>
+      </section>
+
+      <!-- STAGE 4: GUESSING -->
+      <section id="view-guessing" class="stage-view hidden">
+        <div class="round-banner">
+          <span class="round-tag" id="guess-round-tag">Round 1 of 5</span>
+          <span class="category-tag" id="guess-category-tag">Animals</span>
+        </div>
+
+        <div class="surface-card card-pad stack-md">
+          <div class="role-heading">
+            <span class="role-kicker is-sky" id="guess-kicker">Listen &amp; Guess</span>
+            <h2 id="guess-headline">Which word did they make?</h2>
+          </div>
+
+          <div class="audio-player-card">
+            <button type="button" class="btn btn-sky btn-block audio-play-btn" id="guess-audio-btn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4"></polygon>
+              </svg>
+              <span id="guess-audio-label">Play Sound</span>
+            </button>
+            <div class="audio-progress-track">
+              <div class="audio-progress-fill" id="guess-audio-progress"></div>
+            </div>
+            <div class="audio-meta-row">
+              <span id="guess-audio-by">Recorded by Sound Maker</span>
+              <span class="mono-timer" id="guess-audio-duration">0.0s</span>
+            </div>
+          </div>
+
+          <!-- Guesser interactive word tiles -->
+          <div id="guesser-choice-wrap" class="stack-sm">
+            <div class="word-choice-grid" id="guess-word-list"></div>
+            <p class="muted-hint centered" id="guess-lock-status">Tap a word to lock in your guess.</p>
+          </div>
+
+          <!-- Sound Maker waiting + reveal control -->
+          <div id="maker-reveal-wrap" class="stack-sm hidden">
+            <div class="guess-progress-card">
+              <strong id="maker-guess-tally">0 guesses locked in</strong>
+              <p>Wait for your friends to pick, or reveal whenever you’re ready.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-block" id="reveal-round-btn">
+              Reveal Secret Word
+            </button>
+          </div>
+
+          <!-- Host override reveal button if host isn't sound maker -->
+          <div id="host-override-reveal" class="hidden">
+            <button type="button" class="btn btn-secondary btn-block" id="host-reveal-btn">
+              Reveal Now (Host)
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 5: REVEAL & SCOREBOARD -->
+      <section id="view-reveal" class="stage-view hidden">
+        <div class="round-banner">
+          <span class="round-tag" id="reveal-round-tag">Round 1 Reveal</span>
+          <span class="category-tag" id="reveal-category-tag">Animals</span>
+        </div>
+
+        <div class="surface-card card-pad stack-md">
+          <div class="reveal-hero">
+            <span class="reveal-kicker">The secret word was</span>
+            <h2 class="reveal-word" id="reveal-secret-word">---</h2>
+            <button type="button" class="btn btn-secondary btn-sm" id="reveal-replay-btn">
+              Replay Sound
+            </button>
+          </div>
+
+          <div>
+            <h3 class="sub-heading">Round Guesses</h3>
+            <ul class="guess-result-list" id="reveal-guess-list"></ul>
+          </div>
+
+          <div>
+            <h3 class="sub-heading">Scoreboard</h3>
+            <ol class="scoreboard-list" id="reveal-scoreboard"></ol>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-block hidden" id="next-round-btn">
+            Next Round
+          </button>
+          <p class="waiting-note hidden" id="reveal-guest-wait">
+            Waiting for the host to start the next round...
+          </p>
+        </div>
+      </section>
+
+      <!-- STAGE 6: FINAL PODIUM -->
+      <section id="view-finished" class="stage-view hidden">
+        <div class="surface-card card-pad stack-md">
+          <div class="podium-hero">
+            <span class="reveal-kicker">Game Over</span>
+            <h2 id="winner-headline">Winner!</h2>
+            <p id="winner-subtext">What a noisy match.</p>
+          </div>
+
+          <ol class="scoreboard-list" id="final-scoreboard"></ol>
+
+          <div class="stack-sm">
+            <button type="button" class="btn btn-primary btn-block hidden" id="play-again-btn">
+              Play Again
+            </button>
+            <a class="btn btn-secondary btn-block" href="/" id="back-hub-finish-btn">
+              Back to JoshyGames
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/games/soundoff/app.js"></script>
+  </body>
+</html>
