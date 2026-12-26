@@ -4,6 +4,7 @@ import {
   collection,
   db,
   doc,
+  ensureAnonymousSignIn,
   ensureGoogleSignIn,
   getDoc,
   getStandaloneUrl,
@@ -786,7 +787,7 @@ function attachOnlineRoomListeners(roomCode) {
   state.unsubs = [unsubRoom, unsubPlayers, unsubRounds, unsubGuesses];
 }
 
-// Sign-In wrapper with embedded preview & popup fallback
+// Nickname-only Anonymous Auth (with fallback to Google Sign-In if Anonymous isn't enabled yet)
 async function requireOnlineSignIn() {
   if (!isFirebaseConfigured || !auth) {
     showBanner('Online rooms are not configured yet. Try Local Demo Mode below!', { isError: false });
@@ -796,27 +797,37 @@ async function requireOnlineSignIn() {
     state.user = auth.currentUser;
     return auth.currentUser;
   }
-  if (isEmbeddedPreview()) {
-    showBanner('Google Sign-In popups cannot open inside an embedded preview.', {
-      isError: false,
-      openInBrowser: true,
-    });
-    return null;
-  }
   try {
-    const user = await ensureGoogleSignIn();
+    const user = await ensureAnonymousSignIn();
     state.user = user;
     return user;
   } catch (err) {
     const code = err?.code || '';
-    if (POPUP_FALLBACK_CODES.has(code)) {
-      showBanner('Your browser blocked the sign-in popup. Open in a full browser tab to continue.', {
-        isError: false,
-        openInBrowser: true,
-      });
-    } else {
-      showBanner('Google Sign-In did not complete. Please try again.');
+    if (code === 'auth/admin-restricted-operation' || code === 'auth/operation-not-allowed') {
+      if (isEmbeddedPreview()) {
+        showBanner('Enable Anonymous sign-in in Firebase Console, or open in a full browser tab to sign in with Google.', {
+          isError: false,
+          openInBrowser: true,
+        });
+        return null;
+      }
+      try {
+        const user = await ensureGoogleSignIn();
+        state.user = user;
+        return user;
+      } catch (googleErr) {
+        if (POPUP_FALLBACK_CODES.has(googleErr?.code || '')) {
+          showBanner('Your browser blocked the sign-in popup. Open in a full browser tab to continue.', {
+            isError: false,
+            openInBrowser: true,
+          });
+        } else {
+          showBanner('Enable Anonymous sign-in in Firebase Console for instant nickname-only play, or try signing in again.');
+        }
+        return null;
+      }
     }
+    showBanner('Could not connect to the game server right now. Please try again.');
     return null;
   }
 }
@@ -824,10 +835,16 @@ async function requireOnlineSignIn() {
 // Online Actions
 async function hostOnlineRoom() {
   clearBanner();
+  const nickname = getNicknameOrDefault();
+  if (!nickname) {
+    showBanner('Enter a nickname first to host a room.', { isError: false });
+    els.nicknameInput.focus();
+    return;
+  }
+
   const user = await requireOnlineSignIn();
   if (!user) return;
 
-  const nickname = getNicknameOrDefault() || 'Host';
   els.nicknameInput.value = nickname;
   els.hostRoomBtn.disabled = true;
 
@@ -887,6 +904,13 @@ async function hostOnlineRoom() {
 
 async function joinOnlineRoom(rawCode) {
   clearBanner();
+  const nickname = getNicknameOrDefault();
+  if (!nickname) {
+    showBanner('Enter a nickname first to join a room.', { isError: false });
+    els.nicknameInput.focus();
+    return;
+  }
+
   const roomCode = String(rawCode || '')
     .toUpperCase()
     .replace(/[^A-Z]/g, '');
@@ -899,7 +923,6 @@ async function joinOnlineRoom(rawCode) {
   const user = await requireOnlineSignIn();
   if (!user) return;
 
-  const nickname = getNicknameOrDefault() || 'Player';
   els.nicknameInput.value = nickname;
   els.joinRoomBtn.disabled = true;
 
@@ -1137,7 +1160,7 @@ async function ensureMakerRoundInitialized() {
     if (existingRound.exists()) return;
 
     const syncedUsedCategories = state.rounds
-      .filter((r) => r.gameNumber === gameNum && r.promptCategory)
+      .filter((r) => r.promptCategory)
       .map((r) => r.promptCategory);
     const pack = pickPromptPack([...new Set([...state.usedCategories, ...syncedUsedCategories])]);
     state.usedCategories.push(pack.category);

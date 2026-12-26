@@ -3,6 +3,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInAnonymously,
   signInWithPopup,
   signOut,
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
@@ -63,6 +64,7 @@ export {
   db,
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInAnonymously,
   signInWithPopup,
   signOut,
   collection,
@@ -109,6 +111,17 @@ export const POPUP_FALLBACK_CODES = new Set([
   'auth/unauthorized-domain',
 ]);
 
+export async function ensureAnonymousSignIn() {
+  if (!isFirebaseConfigured || !auth) {
+    throw new Error('ONLINE_UNAVAILABLE');
+  }
+  if (auth.currentUser) {
+    return auth.currentUser;
+  }
+  const cred = await signInAnonymously(auth);
+  return cred.user;
+}
+
 export async function ensureGoogleSignIn() {
   if (!isFirebaseConfigured || !auth) {
     throw new Error('ONLINE_UNAVAILABLE');
@@ -116,7 +129,7 @@ export async function ensureGoogleSignIn() {
   if (normalizeLocalhostOrigin()) {
     return null;
   }
-  if (auth.currentUser) {
+  if (auth.currentUser && !auth.currentUser.isAnonymous) {
     return auth.currentUser;
   }
   const provider = new GoogleAuthProvider();

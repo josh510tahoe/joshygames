@@ -41,10 +41,10 @@ if (!isFirebaseConfigured || !auth) {
   let currentUser = null;
 
   onAuthStateChanged(auth, (user) => {
-    currentUser = user;
+    currentUser = user && !user.isAnonymous ? user : null;
     hideBanner();
-    if (user) {
-      const name = (user.displayName || user.email || 'Signed in').split(' ')[0];
+    if (currentUser) {
+      const name = (currentUser.displayName || currentUser.email || 'Signed in').split(' ')[0];
       authLabel.textContent = `${name} · Sign out`;
     } else {
       authLabel.textContent = 'Sign in with Google';
