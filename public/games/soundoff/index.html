@@ -234,17 +234,24 @@
           <!-- Guesser interactive word tiles -->
           <div id="guesser-choice-wrap" class="stack-sm">
             <div class="word-choice-grid" id="guess-word-list"></div>
-            <p class="muted-hint centered" id="guess-lock-status">Tap a word to lock in your guess.</p>
+            <button type="button" class="btn btn-mint btn-block" id="confirm-guess-btn" disabled>
+              Confirm Answer
+            </button>
+            <p class="muted-hint centered" id="guess-lock-status">
+              Pick a word, then tap Confirm Answer to lock it in.
+            </p>
           </div>
 
-          <!-- Sound Maker waiting + reveal control -->
+          <!-- Sound Maker waiting + auto-reveal status -->
           <div id="maker-reveal-wrap" class="stack-sm hidden">
             <div class="guess-progress-card">
-              <strong id="maker-guess-tally">0 guesses locked in</strong>
-              <p>Wait for your friends to pick, or reveal whenever you’re ready.</p>
+              <strong id="maker-guess-tally">0 players confirmed</strong>
+              <p id="maker-wait-subtext">
+                The answer reveals automatically once all players confirm.
+              </p>
             </div>
-            <button type="button" class="btn btn-primary btn-block" id="reveal-round-btn">
-              Reveal Secret Word
+            <button type="button" class="btn btn-secondary btn-block" id="reveal-round-btn">
+              Reveal Early
             </button>
           </div>
 

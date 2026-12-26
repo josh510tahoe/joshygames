@@ -27,7 +27,11 @@ app.use(
     extensions: ['html'],
     index: 'index.html',
     setHeaders(res, filePath) {
-      if (filePath.endsWith('.html') || filePath.endsWith('firebase-config.js')) {
+      if (
+        filePath.endsWith('.html') ||
+        filePath.endsWith('.js') ||
+        filePath.endsWith('.css')
+      ) {
         res.setHeader('Cache-Control', 'no-cache');
       } else {
         res.setHeader('Cache-Control', 'public, max-age=3600');

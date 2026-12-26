@@ -592,6 +592,13 @@
   transform: translateY(2px);
 }
 
+.choice-btn.is-picked {
+  background: var(--accent-gold-soft);
+  border-color: var(--accent-gold);
+  color: var(--ink-primary);
+  box-shadow: 0 3px 0 rgba(188, 123, 8, 0.24);
+}
+
 .choice-btn.is-selected {
   background: var(--accent-sky-soft);
   border-color: var(--accent-sky);

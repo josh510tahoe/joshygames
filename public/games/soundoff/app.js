@@ -95,9 +95,11 @@ const els = {
   guessAudioDuration: document.getElementById('guess-audio-duration'),
   guesserChoiceWrap: document.getElementById('guesser-choice-wrap'),
   guessWordList: document.getElementById('guess-word-list'),
+  confirmGuessBtn: document.getElementById('confirm-guess-btn'),
   guessLockStatus: document.getElementById('guess-lock-status'),
   makerRevealWrap: document.getElementById('maker-reveal-wrap'),
   makerGuessTally: document.getElementById('maker-guess-tally'),
+  makerWaitSubtext: document.getElementById('maker-wait-subtext'),
   revealRoundBtn: document.getElementById('reveal-round-btn'),
   hostOverrideReveal: document.getElementById('host-override-reveal'),
   hostRevealBtn: document.getElementById('host-reveal-btn'),
@@ -133,7 +135,7 @@ const state = {
   secretUnsub: null,
   secretWatchedRound: '',
 
-  // Local recorder state
+  // Local recorder & guessing state
   mediaRecorder: null,
   mediaStream: null,
   audioCtx: null,
@@ -149,6 +151,10 @@ const state = {
   activeAudio: null,
   audioProgressRaf: 0,
   lastRenderedRoundKey: '',
+  pendingGuessWord: '',
+  isSubmittingGuess: false,
+  autoRevealTriggeredKey: '',
+  autoRevealTimer: 0,
 };
 
 // Helpers
@@ -615,6 +621,10 @@ function detachRoomListeners() {
 function leaveRoom() {
   detachRoomListeners();
   resetRecorderState();
+  if (state.autoRevealTimer) {
+    clearTimeout(state.autoRevealTimer);
+    state.autoRevealTimer = 0;
+  }
   state.mode = 'idle';
   state.roomCode = null;
   state.room = null;
@@ -624,6 +634,9 @@ function leaveRoom() {
   state.secretWord = '';
   state.usedCategories = [];
   state.lastRenderedRoundKey = '';
+  state.pendingGuessWord = '';
+  state.isSubmittingGuess = false;
+  state.autoRevealTriggeredKey = '';
   clearBanner();
   updateTopbar();
   showView('entry');
@@ -1149,7 +1162,7 @@ async function submitRecordedSound() {
 
 async function submitGuess(word) {
   clearBanner();
-  if (!state.room || state.room.status !== 'guessing') return;
+  if (!state.room || state.room.status !== 'guessing' || state.isSubmittingGuess) return;
   const uid = getCurrentUid();
   if (!uid || uid === state.room.soundMakerUid) return;
 
@@ -1165,6 +1178,7 @@ async function submitGuess(word) {
   const now = Date.now();
 
   if (state.mode === 'demo') {
+    state.pendingGuessWord = '';
     state.guesses.push({
       uid,
       nickname,
@@ -1174,14 +1188,22 @@ async function submitGuess(word) {
       submittedAt: now,
     });
     renderActiveRoom();
-    setTimeout(() => {
-      if (state.mode === 'demo' && state.room?.roundNumber === roundNum && state.room?.status === 'guessing') {
-        revealCurrentRound();
-      }
-    }, 650);
+    const eligibleCount = state.players.filter((p) => p.uid !== state.room.soundMakerUid).length;
+    const confirmedCount = state.guesses.filter(
+      (g) => g.gameNumber === gameNum && g.roundNumber === roundNum && g.uid !== state.room.soundMakerUid
+    ).length;
+    if (eligibleCount > 0 && confirmedCount >= eligibleCount) {
+      state.autoRevealTimer = setTimeout(() => {
+        if (state.mode === 'demo' && state.room?.roundNumber === roundNum && state.room?.status === 'guessing') {
+          revealCurrentRound();
+        }
+      }, 550);
+    }
     return;
   }
 
+  state.isSubmittingGuess = true;
+  renderActiveRoom();
   const guessId = `g${gameNum}_r${roundNum}_${uid}`;
   try {
     await setDoc(doc(db, 'rooms', state.roomCode, 'guesses', guessId), {
@@ -1192,12 +1214,16 @@ async function submitGuess(word) {
       word,
       submittedAt: now,
     });
+    state.pendingGuessWord = '';
   } catch (err) {
     try {
       handleFirestoreError(err, OperationType.CREATE, `rooms/${state.roomCode}/guesses/${guessId}`);
     } catch {
       showBanner('Could not lock in your guess. Please try again.');
     }
+  } finally {
+    state.isSubmittingGuess = false;
+    renderActiveRoom();
   }
 }
 
@@ -1229,6 +1255,8 @@ async function revealCurrentRound() {
   }
 
   if (!targetWord) {
+    els.revealRoundBtn.disabled = false;
+    els.revealRoundBtn.textContent = 'Reveal Secret Word';
     showBanner('Secret word is still syncing—try revealing again in a moment.');
     return;
   }
@@ -1262,6 +1290,8 @@ async function revealCurrentRound() {
     });
     await batch.commit();
   } catch (err) {
+    els.revealRoundBtn.disabled = false;
+    els.revealRoundBtn.textContent = 'Reveal Secret Word';
     try {
       handleFirestoreError(err, OperationType.WRITE, `rooms/${state.roomCode}/rounds/${roundDocId}`);
     } catch {
@@ -1436,6 +1466,12 @@ function renderActiveRoom() {
 
   if (state.lastRenderedRoundKey !== roundKey) {
     stopActiveAudio();
+    if (state.autoRevealTimer) {
+      clearTimeout(state.autoRevealTimer);
+      state.autoRevealTimer = 0;
+    }
+    state.pendingGuessWord = '';
+    state.isSubmittingGuess = false;
     if (room.status === 'recording') {
       resetRecorderState();
     }
@@ -1523,10 +1559,13 @@ function renderActiveRoom() {
     els.guessAudioBy.textContent = `Sound by ${room.soundMakerName}`;
     els.guessAudioDuration.textContent = `${((activeRound?.audioDurationMs || 0) / 1000).toFixed(1)}s`;
 
+    const eligibleGuessers = state.players.filter((p) => p.uid !== room.soundMakerUid);
+    const eligibleUidSet = new Set(eligibleGuessers.map((p) => p.uid));
     const roundGuesses = state.guesses.filter(
-      (g) => g.gameNumber === gameNum && g.roundNumber === room.roundNumber
+      (g) => g.gameNumber === gameNum && g.roundNumber === room.roundNumber && eligibleUidSet.has(g.uid)
     );
-    const totalGuessers = Math.max(1, state.players.length - 1);
+    const totalGuessers = eligibleGuessers.length;
+    const allConfirmed = totalGuessers > 0 && roundGuesses.length >= totalGuessers;
     const myGuess = roundGuesses.find((g) => g.uid === uid);
 
     els.guesserChoiceWrap.classList.toggle('hidden', isMaker);
@@ -1535,40 +1574,99 @@ function renderActiveRoom() {
 
     if (isMaker) {
       els.guessKicker.textContent = 'Your Sound is Live';
-      els.guessHeadline.textContent = 'Friends are guessing now!';
-      els.makerGuessTally.textContent = `${roundGuesses.length} of ${totalGuessers} players guessed`;
-      els.revealRoundBtn.textContent =
-        roundGuesses.length >= totalGuessers ? 'Everyone Guessed — Reveal!' : 'Reveal Secret Word';
+      els.guessHeadline.textContent = allConfirmed
+        ? 'All answers are in!'
+        : 'Friends are guessing now!';
+      if (totalGuessers === 0) {
+        els.makerGuessTally.textContent = 'No other players in the room yet';
+        els.makerWaitSubtext.textContent = 'Tap below whenever you want to reveal.';
+      } else if (allConfirmed) {
+        els.makerGuessTally.textContent = `All ${totalGuessers} players confirmed!`;
+        els.makerWaitSubtext.textContent = 'Revealing the secret word now...';
+      } else {
+        els.makerGuessTally.textContent = `${roundGuesses.length} of ${totalGuessers} players confirmed`;
+        els.makerWaitSubtext.textContent =
+          'The answer reveals automatically once all players confirm.';
+      }
+      els.revealRoundBtn.textContent = allConfirmed ? 'Revealing...' : 'Reveal Early';
+      els.revealRoundBtn.disabled = allConfirmed;
+
+      const autoKey = `${gameNum}_${room.roundNumber}`;
+      if (allConfirmed && state.autoRevealTriggeredKey !== autoKey) {
+        state.autoRevealTriggeredKey = autoKey;
+        state.autoRevealTimer = setTimeout(() => {
+          if (
+            state.room?.status === 'guessing' &&
+            (state.room?.gameNumber || 1) === gameNum &&
+            state.room?.roundNumber === room.roundNumber
+          ) {
+            revealCurrentRound();
+          }
+        }, 550);
+      }
     } else {
       els.guessKicker.textContent = 'Listen & Guess';
       els.guessHeadline.textContent = `Which word did ${room.soundMakerName} make?`;
 
+      const words = activeRound?.promptWords || [];
+      if (state.pendingGuessWord && !words.includes(state.pendingGuessWord)) {
+        state.pendingGuessWord = '';
+      }
+
       els.guessWordList.replaceChildren();
-      (activeRound?.promptWords || []).forEach((word, i) => {
+      words.forEach((word, i) => {
+        const isLockedChoice = Boolean(myGuess && myGuess.word === word);
+        const isDraftChoice = Boolean(!myGuess && state.pendingGuessWord === word);
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.id = `guess-option-${i}`;
-        btn.className = `choice-btn${myGuess?.word === word ? ' is-selected' : ''}`;
-        btn.disabled = Boolean(myGuess);
+        btn.className = `choice-btn${isLockedChoice ? ' is-selected' : isDraftChoice ? ' is-picked' : ''}`;
+        btn.disabled = Boolean(myGuess) || state.isSubmittingGuess;
+        btn.setAttribute('aria-pressed', String(isLockedChoice || isDraftChoice));
 
         const label = document.createElement('span');
         label.textContent = word;
         btn.appendChild(label);
 
-        if (myGuess?.word === word) {
+        if (isLockedChoice) {
           const lock = document.createElement('span');
           lock.className = 'badge-tag';
           lock.textContent = 'Locked in';
           btn.appendChild(lock);
+        } else if (isDraftChoice) {
+          const picked = document.createElement('span');
+          picked.className = 'badge-tag is-host';
+          picked.textContent = 'Selected';
+          btn.appendChild(picked);
         }
 
-        btn.addEventListener('click', () => submitGuess(word));
+        btn.addEventListener('click', () => {
+          if (myGuess || state.isSubmittingGuess) return;
+          state.pendingGuessWord = word;
+          renderActiveRoom();
+        });
         els.guessWordList.appendChild(btn);
       });
 
-      els.guessLockStatus.textContent = myGuess
-        ? `Locked in! ${roundGuesses.length} of ${totalGuessers} guessed.`
-        : 'Listen to the clip above, then tap your guess.';
+      els.confirmGuessBtn.classList.toggle('hidden', Boolean(myGuess));
+      els.confirmGuessBtn.disabled = !state.pendingGuessWord || state.isSubmittingGuess;
+      els.confirmGuessBtn.textContent = state.isSubmittingGuess
+        ? 'Locking in...'
+        : state.pendingGuessWord
+          ? `Confirm “${state.pendingGuessWord}”`
+          : 'Confirm Answer';
+
+      if (myGuess) {
+        els.guessLockStatus.textContent = allConfirmed
+          ? 'All players confirmed! Revealing answer...'
+          : `Locked in! Waiting for others (${roundGuesses.length} of ${totalGuessers} confirmed).`;
+      } else if (state.pendingGuessWord) {
+        els.guessLockStatus.textContent =
+          'You can change your pick until you tap Confirm.';
+      } else {
+        els.guessLockStatus.textContent =
+          'Listen to the clip above, pick a word, then confirm to lock it in.';
+      }
     }
     return;
   }
@@ -1725,6 +1823,12 @@ els.guessAudioBtn.addEventListener('click', () => {
   const activeRound = getCurrentRoundDoc();
   if (activeRound?.audioDataUrl) {
     playDataUrl(activeRound.audioDataUrl, { trackGuessBar: true });
+  }
+});
+
+els.confirmGuessBtn.addEventListener('click', () => {
+  if (state.pendingGuessWord) {
+    submitGuess(state.pendingGuessWord);
   }
 });
 
