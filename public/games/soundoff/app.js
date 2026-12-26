@@ -35,6 +35,7 @@ const SOUND_MAKER_BONUS_PER_CORRECT = 50;
 const els = {
   banner: document.getElementById('status-banner'),
   topbarRoomPill: document.getElementById('topbar-room-pill'),
+  topbarShareBtn: document.getElementById('topbar-share-btn'),
   topbarDemoPill: document.getElementById('topbar-demo-pill'),
   leaveRoomBtn: document.getElementById('leave-room-btn'),
 
@@ -56,7 +57,10 @@ const els = {
   startDemoBtn: document.getElementById('start-demo-btn'),
 
   lobbyRoomCode: document.getElementById('lobby-room-code'),
+  hostShareActions: document.getElementById('host-share-actions'),
+  shareRoomBtn: document.getElementById('share-room-btn'),
   copyInviteBtn: document.getElementById('copy-invite-btn'),
+  copyPromptBtn: document.getElementById('copy-prompt-btn'),
   lobbyPlayerCount: document.getElementById('lobby-player-count'),
   lobbyPlayerList: document.getElementById('lobby-player-list'),
   hostLobbyControls: document.getElementById('host-lobby-controls'),
@@ -253,7 +257,14 @@ function computeScoresForCurrentGame() {
 
 function updateTopbar() {
   const inRoom = Boolean(state.roomCode && state.mode !== 'idle');
+  const isHostOnline = Boolean(
+    state.mode === 'online' &&
+      state.room &&
+      state.user &&
+      state.room.hostUid === state.user.uid
+  );
   els.topbarRoomPill.classList.toggle('hidden', !inRoom);
+  els.topbarShareBtn.classList.toggle('hidden', !isHostOnline);
   els.leaveRoomBtn.classList.toggle('hidden', !inRoom);
   els.topbarDemoPill.classList.toggle('hidden', state.mode !== 'demo');
   if (inRoom) {
@@ -1563,11 +1574,13 @@ function renderActiveRoom() {
     state.lastRenderedRoundKey = roundKey;
   }
 
+  updateTopbar();
+
   if (room.status === 'lobby') {
     showView('lobby');
     els.lobbyRoomCode.textContent = room.roomCode;
     els.lobbyPlayerCount.textContent = String(state.players.length);
-    els.copyInviteBtn.classList.toggle('hidden', state.mode === 'demo');
+    els.hostShareActions.classList.toggle('hidden', !isHost || state.mode !== 'online');
 
     els.lobbyPlayerList.replaceChildren();
     state.players.forEach((p) => {
@@ -1872,17 +1885,95 @@ els.roundOptBtns.forEach((btn) => {
   });
 });
 
+function buildRoomInviteUrl() {
+  return `${window.location.origin}/games/soundoff/?room=${state.roomCode}`;
+}
+
+function buildRoomInvitePrompt() {
+  const inviteUrl = buildRoomInviteUrl();
+  return `Come play SoundOff with me on JoshyGames! Join room ${state.roomCode}: ${inviteUrl}`;
+}
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  document.body.removeChild(ta);
+  if (!ok) {
+    throw new Error('Clipboard copy failed');
+  }
+}
+
+function flashButtonLabel(btn, tempText, restoreText) {
+  const labelNode = btn.querySelector('span') || btn;
+  labelNode.textContent = tempText;
+  setTimeout(() => {
+    labelNode.textContent = restoreText;
+  }, 1800);
+}
+
+async function handleShareRoom(triggerBtn, restoreLabel) {
+  if (!state.roomCode) return;
+  const inviteUrl = buildRoomInviteUrl();
+  const invitePrompt = buildRoomInvitePrompt();
+
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: `SoundOff Room ${state.roomCode}`,
+        text: `Come play SoundOff with me on JoshyGames! Room code: ${state.roomCode}`,
+        url: inviteUrl,
+      });
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
+
+  try {
+    await copyTextToClipboard(invitePrompt);
+    flashButtonLabel(triggerBtn, 'Invite Copied!', restoreLabel);
+  } catch {
+    showBanner(`Share this invite with friends: ${invitePrompt}`, { isError: false });
+  }
+}
+
+els.shareRoomBtn.addEventListener('click', () => {
+  handleShareRoom(els.shareRoomBtn, 'Share Room');
+});
+
+els.topbarShareBtn.addEventListener('click', () => {
+  handleShareRoom(els.topbarShareBtn, 'Share');
+});
+
 els.copyInviteBtn.addEventListener('click', async () => {
   if (!state.roomCode) return;
-  const inviteUrl = `${window.location.origin}/games/soundoff/?room=${state.roomCode}`;
+  const inviteUrl = buildRoomInviteUrl();
   try {
-    await navigator.clipboard.writeText(inviteUrl);
-    els.copyInviteBtn.textContent = 'Invite Link Copied!';
-    setTimeout(() => {
-      els.copyInviteBtn.textContent = 'Copy Invite Link';
-    }, 1800);
+    await copyTextToClipboard(inviteUrl);
+    flashButtonLabel(els.copyInviteBtn, 'Link Copied!', 'Copy Link');
   } catch {
     showBanner(`Share this link with friends: ${inviteUrl}`, { isError: false });
+  }
+});
+
+els.copyPromptBtn.addEventListener('click', async () => {
+  if (!state.roomCode) return;
+  const invitePrompt = buildRoomInvitePrompt();
+  try {
+    await copyTextToClipboard(invitePrompt);
+    flashButtonLabel(els.copyPromptBtn, 'Invite Copied!', 'Copy Invite Text');
+  } catch {
+    showBanner(`Share this invite with friends: ${invitePrompt}`, { isError: false });
   }
 });
 

@@ -216,6 +216,23 @@
   font-size: 0.88rem;
 }
 
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+  width: 100%;
+}
+
+.topbar-share {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--accent-sky);
+  min-height: 34px;
+  padding: 4px 10px;
+}
+
 .section-row {
   display: flex;
   align-items: baseline;
