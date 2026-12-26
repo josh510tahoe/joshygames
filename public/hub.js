@@ -8,7 +8,7 @@ import {
   onAuthStateChanged,
   POPUP_FALLBACK_CODES,
   signOut,
-} from '/firebase-config.js';
+} from '/firebase-config.js?v=6';
 
 normalizeLocalhostOrigin();
 
