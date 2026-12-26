@@ -20,12 +20,12 @@ import {
   Timestamp,
   updateDoc,
   writeBatch,
-} from '/firebase-config.js?v=8';
+} from '/firebase-config.js?v=9';
 import {
   generateRoomCode,
   pickAvatarColor,
   pickPromptPack,
-} from '/games/soundoff/prompts.js?v=8';
+} from '/games/soundoff/prompts.js?v=9';
 
 normalizeLocalhostOrigin();
 
@@ -165,6 +165,11 @@ const state = {
   guesses: [],
   secretWord: '',
   unsubs: [],
+  listenerUnsubs: {},
+  listenerRetryTimers: [],
+  failedListeners: new Set(),
+  activeRoomSessionId: 0,
+  bannerIsSyncError: false,
   secretUnsub: null,
   secretWatchedRound: '',
 
@@ -182,6 +187,9 @@ const state = {
   recordedDurationMs: 0,
   isRecording: false,
   activeAudio: null,
+  activeAudioObjectUrl: '',
+  playbackAudioCtx: null,
+  activeAudioSource: null,
   audioProgressRaf: 0,
   lastRenderedRoundKey: '',
   pendingGuessWord: '',
@@ -193,7 +201,8 @@ const state = {
 };
 
 // Helpers
-function showBanner(message, { isError = true, openInBrowser = false } = {}) {
+function showBanner(message, { isError = true, openInBrowser = false, isSyncError = false } = {}) {
+  state.bannerIsSyncError = isSyncError;
   els.banner.replaceChildren();
   els.banner.classList.toggle('is-error', isError);
   els.banner.classList.toggle('is-info', !isError);
@@ -212,6 +221,7 @@ function showBanner(message, { isError = true, openInBrowser = false } = {}) {
 }
 
 function clearBanner() {
+  state.bannerIsSyncError = false;
   els.banner.classList.add('hidden');
   els.banner.replaceChildren();
 }
@@ -445,9 +455,9 @@ function stopRecordingHardware() {
 function pickSupportedAudioMime() {
   if (typeof MediaRecorder === 'undefined') return '';
   const candidates = [
+    'audio/mp4',
     'audio/webm;codecs=opus',
     'audio/webm',
-    'audio/mp4',
     'audio/ogg;codecs=opus',
   ];
   for (const mime of candidates) {
@@ -463,6 +473,146 @@ function blobToDataUrl(blob) {
     reader.onerror = () => reject(new Error('Could not encode audio clip'));
     reader.readAsDataURL(blob);
   });
+}
+
+function uint8ToBase64(bytes) {
+  const chunkSize = 0x8000;
+  const parts = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    parts.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize)));
+  }
+  return btoa(parts.join(''));
+}
+
+function float32ToWavDataUrl(samples, sampleRate, gain = 1) {
+  const numSamples = samples.length;
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+
+  function writeStr(offset, str) {
+    for (let i = 0; i < str.length; i += 1) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  }
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples * 2, true);
+
+  for (let i = 0; i < numSamples; i += 1) {
+    const clamped = Math.max(-1, Math.min(1, samples[i] * gain));
+    view.setInt16(44 + i * 2, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+  }
+
+  return `data:audio/wav;base64,${uint8ToBase64(new Uint8Array(buffer))}`;
+}
+
+async function encodeBlobToWavDataUrl(blob) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) {
+    throw new Error('AudioContext unavailable');
+  }
+  const arrayBuf = await blob.arrayBuffer();
+  if (!arrayBuf || arrayBuf.byteLength === 0) {
+    throw new Error('Empty audio recording');
+  }
+
+  const decodeCtx = new AudioCtx();
+  let audioBuffer;
+  try {
+    audioBuffer = await decodeCtx.decodeAudioData(arrayBuf.slice(0));
+  } finally {
+    decodeCtx.close().catch(() => {});
+  }
+
+  const targetRate = 16000;
+  const maxDurationSec = MAX_RECORD_MS / 1000;
+  const clippedSec = Math.min(audioBuffer.duration, maxDurationSec);
+  const targetLen = Math.max(1, Math.round(clippedSec * targetRate));
+  const numChannels = audioBuffer.numberOfChannels || 1;
+  const srcRate = audioBuffer.sampleRate;
+  const srcLen = Math.min(audioBuffer.length, Math.round(clippedSec * srcRate));
+
+  const monoSrc = new Float32Array(srcLen);
+  for (let ch = 0; ch < numChannels; ch += 1) {
+    const chData = audioBuffer.getChannelData(ch);
+    for (let i = 0; i < srcLen; i += 1) {
+      monoSrc[i] += chData[i] / numChannels;
+    }
+  }
+
+  let resampled;
+  const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (OfflineCtx && srcRate !== targetRate) {
+    try {
+      const offline = new OfflineCtx(1, targetLen, targetRate);
+      const monoBuf = offline.createBuffer(1, srcLen, srcRate);
+      monoBuf.copyToChannel(monoSrc, 0);
+      const srcNode = offline.createBufferSource();
+      srcNode.buffer = monoBuf;
+      srcNode.connect(offline.destination);
+      srcNode.start(0);
+      const rendered = await offline.startRendering();
+      resampled = rendered.getChannelData(0);
+    } catch {
+      resampled = null;
+    }
+  }
+
+  if (!resampled) {
+    if (srcRate === targetRate) {
+      resampled = monoSrc;
+    } else {
+      resampled = new Float32Array(targetLen);
+      const ratio = srcLen / targetLen;
+      for (let i = 0; i < targetLen; i += 1) {
+        const pos = i * ratio;
+        const idx = Math.floor(pos);
+        const frac = pos - idx;
+        const s0 = monoSrc[idx] || 0;
+        const s1 = monoSrc[Math.min(idx + 1, srcLen - 1)] || 0;
+        resampled[i] = s0 + (s1 - s0) * frac;
+      }
+    }
+  }
+
+  let peak = 0;
+  for (let i = 0; i < resampled.length; i += 1) {
+    const abs = Math.abs(resampled[i]);
+    if (abs > peak) peak = abs;
+  }
+  const gain = peak > 0.005 ? Math.min(4.0, 0.85 / peak) : 1.0;
+
+  return {
+    dataUrl: float32ToWavDataUrl(resampled, targetRate, gain),
+    mimeType: 'audio/wav',
+    durationMs: Math.min(MAX_RECORD_MS, Math.max(300, Math.round(clippedSec * 1000))),
+  };
+}
+
+function dataUrlToBytesAndMime(dataUrl) {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) return null;
+  const header = dataUrl.slice(0, commaIdx);
+  const base64 = dataUrl.slice(commaIdx + 1);
+  const mimeMatch = /^data:([^;,]+)/i.exec(header);
+  const mimeType = mimeMatch ? mimeMatch[1] : 'audio/wav';
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return { bytes, mimeType };
 }
 
 async function startRecording() {
@@ -487,8 +637,8 @@ async function startRecording() {
 
     const mimeType = pickSupportedAudioMime();
     const options = mimeType
-      ? { mimeType, audioBitsPerSecond: 24000 }
-      : { audioBitsPerSecond: 24000 };
+      ? { mimeType, audioBitsPerSecond: 32000 }
+      : { audioBitsPerSecond: 32000 };
     const recorder = new MediaRecorder(stream, options);
     state.mediaRecorder = recorder;
 
@@ -517,17 +667,29 @@ async function startRecording() {
 
       const resolvedMime = recorder.mimeType || mimeType || 'audio/webm';
       const blob = new Blob(state.recordedChunks, { type: resolvedMime });
+      els.recordStatusText.textContent = 'Preparing universal audio clip...';
       try {
-        const dataUrl = await blobToDataUrl(blob);
+        let dataUrl = '';
+        let finalMime = resolvedMime;
+        let finalDurationMs = elapsed;
+        try {
+          const wav = await encodeBlobToWavDataUrl(blob);
+          dataUrl = wav.dataUrl;
+          finalMime = wav.mimeType;
+          finalDurationMs = wav.durationMs || elapsed;
+        } catch {
+          dataUrl = await blobToDataUrl(blob);
+        }
+
         if (dataUrl.length > 440000) {
           showBanner('Clip was too large to send. Try a shorter sound under 4 seconds.');
           resetRecorderState();
           return;
         }
         state.recordedDataUrl = dataUrl;
-        state.recordedMimeType = resolvedMime;
-        state.recordedDurationMs = elapsed;
-        showRecordedReadyUI(elapsed);
+        state.recordedMimeType = finalMime;
+        state.recordedDurationMs = finalDurationMs;
+        showRecordedReadyUI(finalDurationMs);
       } catch {
         showBanner('Could not process your recording. Please try again.');
         resetRecorderState();
@@ -579,28 +741,7 @@ function createSyntheticWavDataUrl(seedWord = 'sound') {
   const sampleRate = 16000;
   const durationSec = 1.6;
   const numSamples = Math.floor(sampleRate * durationSec);
-  const buffer = new ArrayBuffer(44 + numSamples * 2);
-  const view = new DataView(buffer);
-
-  function writeStr(offset, str) {
-    for (let i = 0; i < str.length; i += 1) {
-      view.setUint8(offset + i, str.charCodeAt(i));
-    }
-  }
-
-  writeStr(0, 'RIFF');
-  view.setUint32(4, 36 + numSamples * 2, true);
-  writeStr(8, 'WAVE');
-  writeStr(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeStr(36, 'data');
-  view.setUint32(40, numSamples * 2, true);
+  const samples = new Float32Array(numSamples);
 
   let hash = 7;
   for (let i = 0; i < seedWord.length; i += 1) {
@@ -613,19 +754,13 @@ function createSyntheticWavDataUrl(seedWord = 'sound') {
     const t = i / sampleRate;
     const env = Math.sin(Math.min(1, t / 0.12) * (Math.PI / 2)) * Math.max(0, 1 - t / durationSec);
     const freq = baseFreq + Math.sin(2 * Math.PI * modRate * t) * 95 + t * 140;
-    const sample =
+    samples[i] =
       (Math.sin(2 * Math.PI * freq * t) * 0.65 +
         Math.sin(2 * Math.PI * freq * 1.5 * t) * 0.25) *
       env;
-    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, sample)) * 28000, true);
   }
 
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return `data:audio/wav;base64,${btoa(binary)}`;
+  return float32ToWavDataUrl(samples, sampleRate, 0.9);
 }
 
 function stopActiveAudio() {
@@ -634,19 +769,128 @@ function stopActiveAudio() {
     state.audioProgressRaf = 0;
   }
   if (state.activeAudio) {
-    state.activeAudio.pause();
-    state.activeAudio.currentTime = 0;
+    try {
+      state.activeAudio.pause();
+      state.activeAudio.currentTime = 0;
+    } catch {
+      // ignore audio stop error
+    }
     state.activeAudio = null;
+  }
+  if (state.activeAudioObjectUrl) {
+    try {
+      URL.revokeObjectURL(state.activeAudioObjectUrl);
+    } catch {
+      // ignore revoke error
+    }
+    state.activeAudioObjectUrl = '';
+  }
+  if (state.activeAudioSource) {
+    try {
+      state.activeAudioSource.onended = null;
+      state.activeAudioSource.stop();
+    } catch {
+      // ignore Web Audio stop error
+    }
+    state.activeAudioSource = null;
   }
   els.guessAudioProgress.style.width = '0%';
   els.guessAudioLabel.textContent = 'Play Sound';
 }
 
+async function playViaWebAudio(bytes, { trackGuessBar = false } = {}) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) {
+    throw new Error('Web Audio unavailable');
+  }
+  if (!state.playbackAudioCtx || state.playbackAudioCtx.state === 'closed') {
+    state.playbackAudioCtx = new AudioCtx();
+  }
+  const ctx = state.playbackAudioCtx;
+  if (ctx.state === 'suspended') {
+    await ctx.resume();
+  }
+  const decoded = await ctx.decodeAudioData(bytes.buffer.slice(0));
+  const source = ctx.createBufferSource();
+  source.buffer = decoded;
+  source.connect(ctx.destination);
+  state.activeAudioSource = source;
+
+  const startedAt = ctx.currentTime;
+  const duration = decoded.duration || 0.5;
+
+  if (trackGuessBar) {
+    els.guessAudioLabel.textContent = 'Playing...';
+    const tick = () => {
+      if (state.activeAudioSource !== source) return;
+      const elapsed = Math.max(0, ctx.currentTime - startedAt);
+      const pct = Math.min(100, (elapsed / duration) * 100);
+      els.guessAudioProgress.style.width = `${pct}%`;
+      if (elapsed < duration) {
+        state.audioProgressRaf = requestAnimationFrame(tick);
+      }
+    };
+    state.audioProgressRaf = requestAnimationFrame(tick);
+  }
+
+  source.onended = () => {
+    if (state.activeAudioSource !== source) return;
+    state.activeAudioSource = null;
+    if (trackGuessBar) {
+      els.guessAudioProgress.style.width = '100%';
+      els.guessAudioLabel.textContent = 'Replay Sound';
+      setTimeout(() => {
+        if (!state.activeAudio && !state.activeAudioSource) {
+          els.guessAudioProgress.style.width = '0%';
+        }
+      }, 400);
+    }
+  };
+
+  source.start(0);
+}
+
 function playDataUrl(dataUrl, { trackGuessBar = false } = {}) {
-  if (!dataUrl) return;
+  if (!dataUrl) {
+    showBanner('Sound clip is still loading—tap Play again in a moment.', { isError: false });
+    return;
+  }
   stopActiveAudio();
-  const audio = new Audio(dataUrl);
+
+  const decoded = dataUrlToBytesAndMime(dataUrl);
+  let srcUrl = dataUrl;
+  if (decoded) {
+    try {
+      const blob = new Blob([decoded.bytes], { type: decoded.mimeType });
+      srcUrl = URL.createObjectURL(blob);
+      state.activeAudioObjectUrl = srcUrl;
+    } catch {
+      srcUrl = dataUrl;
+    }
+  }
+
+  const audio = new Audio();
+  audio.preload = 'auto';
+  audio.playsInline = true;
+  audio.src = srcUrl;
   state.activeAudio = audio;
+
+  const fallbackToWebAudio = () => {
+    if (state.activeAudio !== audio) return;
+    state.activeAudio = null;
+    if (decoded) {
+      playViaWebAudio(decoded.bytes, { trackGuessBar }).catch(() => {
+        els.guessAudioLabel.textContent = 'Play Sound';
+        showBanner(
+          'Could not play this clip on your device. Make sure volume is up (and Silent Mode is off on iPhone), then tap Play again.',
+          { isError: false }
+        );
+      });
+    } else {
+      els.guessAudioLabel.textContent = 'Play Sound';
+      showBanner('Could not play this clip on your device. Tap Play again.', { isError: false });
+    }
+  };
 
   if (trackGuessBar) {
     els.guessAudioLabel.textContent = 'Playing...';
@@ -674,13 +918,29 @@ function playDataUrl(dataUrl, { trackGuessBar = false } = {}) {
     };
   }
 
-  audio.play().catch(() => {
-    showBanner('Tap again to play audio on this device.', { isError: false });
-  });
+  audio.onerror = fallbackToWebAudio;
+  audio.play().catch(fallbackToWebAudio);
 }
 
 // Firestore Subscription Lifecycle (strictly gated on auth!)
+const LISTENER_RETRY_DELAYS_MS = [600, 1500, 3000, 5000];
+
 function detachRoomListeners() {
+  state.activeRoomSessionId += 1;
+  state.listenerRetryTimers.forEach((timerId) => clearTimeout(timerId));
+  state.listenerRetryTimers = [];
+  state.failedListeners.clear();
+  state.retryFailedListeners = null;
+
+  Object.values(state.listenerUnsubs).forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // ignore cleanup error
+    }
+  });
+  state.listenerUnsubs = {};
+
   state.unsubs.forEach((fn) => {
     try {
       fn();
@@ -780,7 +1040,8 @@ function syncSecretSubscription(retryCount = 0) {
         state.secretUnsub = null;
       }
       if (retryCount < 2 && state.mode === 'online' && state.room?.roundNumber === roundNum) {
-        setTimeout(() => syncSecretSubscription(retryCount + 1), 650);
+        const timerId = setTimeout(() => syncSecretSubscription(retryCount + 1), 650);
+        state.listenerRetryTimers.push(timerId);
         return;
       }
       try {
@@ -796,8 +1057,95 @@ function attachOnlineRoomListeners(roomCode) {
   detachRoomListeners();
   if (!state.user || !db) return;
 
-  const roomPath = `rooms/${roomCode}`;
-  const unsubRoom = onSnapshot(
+  const sessionId = state.activeRoomSessionId;
+  const starters = {};
+
+  function subscribeWithRetry(key, queryOrRef, onData, { label, opType, path }) {
+    const start = (retryIndex = 0) => {
+      if (sessionId !== state.activeRoomSessionId || state.mode !== 'online' || state.roomCode !== roomCode) {
+        return;
+      }
+      if (state.listenerUnsubs[key]) {
+        try {
+          state.listenerUnsubs[key]();
+        } catch {
+          // ignore cleanup error
+        }
+        delete state.listenerUnsubs[key];
+      }
+
+      const unsub = onSnapshot(
+        queryOrRef,
+        (snap) => {
+          if (sessionId !== state.activeRoomSessionId) return;
+          state.failedListeners.delete(key);
+          if (state.failedListeners.size === 0 && state.bannerIsSyncError) {
+            clearBanner();
+          }
+          onData(snap);
+        },
+        (err) => {
+          if (sessionId !== state.activeRoomSessionId) return;
+          if (state.listenerUnsubs[key] === unsub) {
+            delete state.listenerUnsubs[key];
+          }
+          try {
+            unsub();
+          } catch {
+            // ignore cleanup error
+          }
+
+          if (retryIndex < LISTENER_RETRY_DELAYS_MS.length) {
+            const delay = LISTENER_RETRY_DELAYS_MS[retryIndex];
+            const timerId = setTimeout(async () => {
+              if (sessionId !== state.activeRoomSessionId || state.mode !== 'online' || state.roomCode !== roomCode) {
+                return;
+              }
+              try {
+                await state.user?.getIdToken();
+              } catch {
+                // ignore token refresh error
+              }
+              start(retryIndex + 1);
+            }, delay);
+            state.listenerRetryTimers.push(timerId);
+            return;
+          }
+
+          state.failedListeners.add(key);
+          try {
+            handleFirestoreError(err, opType, path);
+          } catch {
+            const codeHint = err?.code ? ` (${err.code})` : '';
+            showBanner(`Could not sync ${label} in this room${codeHint}. Try refreshing the page.`, {
+              isSyncError: true,
+            });
+          }
+        }
+      );
+
+      state.listenerUnsubs[key] = unsub;
+    };
+
+    starters[key] = start;
+    start(0);
+  }
+
+  state.retryFailedListeners = () => {
+    if (sessionId !== state.activeRoomSessionId || state.mode !== 'online' || state.roomCode !== roomCode) {
+      return;
+    }
+    const keysToRetry = Array.from(state.failedListeners);
+    keysToRetry.forEach((key) => {
+      if (starters[key]) {
+        state.failedListeners.delete(key);
+        starters[key](0);
+      }
+    });
+  };
+
+  subscribeWithRetry(
+    'room',
     doc(db, 'rooms', roomCode),
     (snap) => {
       if (!snap.exists()) {
@@ -814,21 +1162,23 @@ function attachOnlineRoomListeners(roomCode) {
         return;
       }
       state.room = roomData;
+      if (
+        state.failedListeners.size > 0 &&
+        state.user &&
+        Array.isArray(roomData.playerUids) &&
+        roomData.playerUids.includes(state.user.uid)
+      ) {
+        state.retryFailedListeners?.();
+      }
       ensureMakerRoundInitialized();
       syncSecretSubscription();
       renderActiveRoom();
     },
-    (err) => {
-      try {
-        handleFirestoreError(err, OperationType.GET, roomPath);
-      } catch {
-        showBanner('Lost connection to the room.');
-      }
-    }
+    { label: 'room state', opType: OperationType.GET, path: `rooms/${roomCode}` }
   );
 
-  const playersPath = `rooms/${roomCode}/players`;
-  const unsubPlayers = onSnapshot(
+  subscribeWithRetry(
+    'players',
     collection(db, 'rooms', roomCode, 'players'),
     (snap) => {
       state.players = snap.docs
@@ -836,17 +1186,11 @@ function attachOnlineRoomListeners(roomCode) {
         .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
       renderActiveRoom();
     },
-    (err) => {
-      try {
-        handleFirestoreError(err, OperationType.LIST, playersPath);
-      } catch {
-        showBanner('Could not sync players in this room.');
-      }
-    }
+    { label: 'players', opType: OperationType.LIST, path: `rooms/${roomCode}/players` }
   );
 
-  const roundsPath = `rooms/${roomCode}/rounds`;
-  const unsubRounds = onSnapshot(
+  subscribeWithRetry(
+    'rounds',
     collection(db, 'rooms', roomCode, 'rounds'),
     (snap) => {
       state.rounds = snap.docs.map((d) => d.data());
@@ -854,32 +1198,18 @@ function attachOnlineRoomListeners(roomCode) {
       syncSecretSubscription();
       renderActiveRoom();
     },
-    (err) => {
-      try {
-        handleFirestoreError(err, OperationType.LIST, roundsPath);
-      } catch {
-        showBanner('Could not sync rounds in this room.');
-      }
-    }
+    { label: 'rounds', opType: OperationType.LIST, path: `rooms/${roomCode}/rounds` }
   );
 
-  const guessesPath = `rooms/${roomCode}/guesses`;
-  const unsubGuesses = onSnapshot(
+  subscribeWithRetry(
+    'guesses',
     collection(db, 'rooms', roomCode, 'guesses'),
     (snap) => {
       state.guesses = snap.docs.map((d) => d.data());
       renderActiveRoom();
     },
-    (err) => {
-      try {
-        handleFirestoreError(err, OperationType.LIST, guessesPath);
-      } catch {
-        showBanner('Could not sync guesses in this room.');
-      }
-    }
+    { label: 'guesses', opType: OperationType.LIST, path: `rooms/${roomCode}/guesses` }
   );
-
-  state.unsubs = [unsubRoom, unsubPlayers, unsubRounds, unsubGuesses];
 }
 
 // Nickname-only Anonymous Auth (with fallback to Google Sign-In if Anonymous isn't enabled yet)
@@ -890,11 +1220,21 @@ async function requireOnlineSignIn() {
   }
   if (auth.currentUser) {
     state.user = auth.currentUser;
+    try {
+      await auth.currentUser.getIdToken();
+    } catch {
+      // continue with cached session if offline
+    }
     return auth.currentUser;
   }
   try {
     const user = await ensureAnonymousSignIn();
     state.user = user;
+    try {
+      await user.getIdToken();
+    } catch {
+      // ignore token hydration error
+    }
     return user;
   } catch (err) {
     const code = err?.code || '';
@@ -909,6 +1249,11 @@ async function requireOnlineSignIn() {
       try {
         const user = await ensureGoogleSignIn();
         state.user = user;
+        try {
+          await user?.getIdToken();
+        } catch {
+          // ignore token hydration error
+        }
         return user;
       } catch (googleErr) {
         if (POPUP_FALLBACK_CODES.has(googleErr?.code || '')) {
@@ -937,6 +1282,7 @@ async function hostOnlineRoom() {
     return;
   }
 
+  state.autoRejoinAttempted = true;
   const user = await requireOnlineSignIn();
   if (!user) return;
 
@@ -1018,6 +1364,7 @@ async function joinOnlineRoom(rawCode) {
     return;
   }
 
+  state.autoRejoinAttempted = true;
   const user = await requireOnlineSignIn();
   if (!user) return;
 
@@ -1473,6 +1820,21 @@ async function submitRecordedSound() {
   }
 }
 
+function upsertLocalGuess(guess) {
+  if (!guess) return;
+  const idx = state.guesses.findIndex(
+    (g) =>
+      g.gameNumber === guess.gameNumber &&
+      g.roundNumber === guess.roundNumber &&
+      g.uid === guess.uid
+  );
+  if (idx >= 0) {
+    state.guesses[idx] = guess;
+  } else {
+    state.guesses.push(guess);
+  }
+}
+
 async function submitGuess(word) {
   clearBanner();
   if (!state.room || state.room.status !== 'guessing' || state.isSubmittingGuess) return;
@@ -1487,12 +1849,12 @@ async function submitGuess(word) {
   if (alreadyGuessed) return;
 
   const me = state.players.find((p) => p.uid === uid);
-  const nickname = me?.nickname || getNicknameOrDefault() || 'Player';
+  let nickname = me?.nickname || getNicknameOrDefault() || 'Player';
   const now = Date.now();
 
   if (state.mode === 'demo') {
     state.pendingGuessWord = '';
-    state.guesses.push({
+    upsertLocalGuess({
       uid,
       nickname,
       gameNumber: gameNum,
@@ -1518,8 +1880,21 @@ async function submitGuess(word) {
   state.isSubmittingGuess = true;
   renderActiveRoom();
   const guessId = `g${gameNum}_r${roundNum}_${uid}`;
+  const guessRef = doc(db, 'rooms', state.roomCode, 'guesses', guessId);
   try {
-    await setDoc(doc(db, 'rooms', state.roomCode, 'guesses', guessId), {
+    // Ensure nickname matches the server-side player doc if players listener hasn't synced yet
+    if (!me?.nickname) {
+      try {
+        const playerSnap = await getDoc(doc(db, 'rooms', state.roomCode, 'players', uid));
+        if (playerSnap.exists() && playerSnap.data().nickname) {
+          nickname = playerSnap.data().nickname;
+        }
+      } catch {
+        // continue with best available nickname
+      }
+    }
+
+    const guessPayload = {
       uid,
       nickname,
       gameNumber: gameNum,
@@ -1527,13 +1902,40 @@ async function submitGuess(word) {
       word,
       submittedAt: now,
       expiresAt: makeSubdocExpiresAt(now),
-    });
+    };
+    await setDoc(guessRef, guessPayload);
+    upsertLocalGuess(guessPayload);
     state.pendingGuessWord = '';
+    state.retryFailedListeners?.();
   } catch (err) {
+    // Recover cleanly if the guess already landed on a previous tap or if the round already revealed
+    let recovered = false;
     try {
-      handleFirestoreError(err, OperationType.CREATE, `rooms/${state.roomCode}/guesses/${guessId}`);
+      const existingGuess = await getDoc(guessRef);
+      if (existingGuess.exists()) {
+        upsertLocalGuess(existingGuess.data());
+        state.pendingGuessWord = '';
+        state.retryFailedListeners?.();
+        recovered = true;
+      } else {
+        const latestRoom = await getDoc(doc(db, 'rooms', state.roomCode));
+        if (latestRoom.exists() && latestRoom.data().status !== 'guessing') {
+          state.room = latestRoom.data();
+          state.pendingGuessWord = '';
+          recovered = true;
+        }
+      }
     } catch {
-      showBanner('Could not lock in your guess. Please try again.');
+      // ignore recovery lookup error
+    }
+
+    if (!recovered) {
+      try {
+        handleFirestoreError(err, OperationType.CREATE, `rooms/${state.roomCode}/guesses/${guessId}`);
+      } catch {
+        const codeHint = err?.code ? ` (${err.code})` : '';
+        showBanner(`Could not lock in your guess${codeHint}. Please try again.`);
+      }
     }
   } finally {
     state.isSubmittingGuess = false;
@@ -2226,11 +2628,35 @@ els.synthFallbackBtn.addEventListener('click', () => {
   showRecordedReadyUI(1600);
 });
 
-els.guessAudioBtn.addEventListener('click', () => {
-  const activeRound = getCurrentRoundDoc();
-  if (activeRound?.audioDataUrl) {
-    playDataUrl(activeRound.audioDataUrl, { trackGuessBar: true });
+async function playCurrentRoundAudio({ trackGuessBar = false } = {}) {
+  let activeRound = getCurrentRoundDoc();
+  if (!activeRound?.audioDataUrl && state.mode === 'online' && state.roomCode && state.room?.roundNumber) {
+    const gameNum = state.room.gameNumber || 1;
+    const roundDocId = `g${gameNum}_r${state.room.roundNumber}`;
+    try {
+      const snap = await getDoc(doc(db, 'rooms', state.roomCode, 'rounds', roundDocId));
+      if (snap.exists()) {
+        const roundData = snap.data();
+        const idx = state.rounds.findIndex(
+          (r) => r.gameNumber === roundData.gameNumber && r.roundNumber === roundData.roundNumber
+        );
+        if (idx >= 0) state.rounds[idx] = roundData;
+        else state.rounds.push(roundData);
+        activeRound = roundData;
+      }
+    } catch {
+      // fall through to loading message
+    }
   }
+  if (activeRound?.audioDataUrl) {
+    playDataUrl(activeRound.audioDataUrl, { trackGuessBar });
+  } else {
+    showBanner('Sound clip is still loading—tap Play again in a moment.', { isError: false });
+  }
+}
+
+els.guessAudioBtn.addEventListener('click', () => {
+  playCurrentRoundAudio({ trackGuessBar: true });
 });
 
 els.confirmGuessBtn.addEventListener('click', () => {
@@ -2243,10 +2669,7 @@ els.revealRoundBtn.addEventListener('click', revealCurrentRound);
 els.hostRevealBtn.addEventListener('click', revealCurrentRound);
 
 els.revealReplayBtn.addEventListener('click', () => {
-  const activeRound = getCurrentRoundDoc();
-  if (activeRound?.audioDataUrl) {
-    playDataUrl(activeRound.audioDataUrl);
-  }
+  playCurrentRoundAudio({ trackGuessBar: false });
 });
 
 els.nextRoundBtn.addEventListener('click', startOrAdvanceRound);
@@ -2264,6 +2687,18 @@ els.nicknameInput.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && state.inviteRoomCode) {
     ev.preventDefault();
     joinOnlineRoom(state.inviteRoomCode);
+  }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.mode === 'online' && state.failedListeners.size > 0) {
+    state.retryFailedListeners?.();
+  }
+});
+
+window.addEventListener('online', () => {
+  if (state.mode === 'online' && state.failedListeners.size > 0) {
+    state.retryFailedListeners?.();
   }
 });
 
