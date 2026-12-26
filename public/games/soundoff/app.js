@@ -19,12 +19,12 @@ import {
   setDoc,
   updateDoc,
   writeBatch,
-} from '/firebase-config.js?v=6';
+} from '/firebase-config.js?v=7';
 import {
   generateRoomCode,
   pickAvatarColor,
   pickPromptPack,
-} from '/games/soundoff/prompts.js?v=6';
+} from '/games/soundoff/prompts.js?v=7';
 
 normalizeLocalhostOrigin();
 
@@ -49,12 +49,17 @@ const els = {
     finished: document.getElementById('view-finished'),
   },
 
+  inviteJoinBanner: document.getElementById('invite-join-banner'),
+  inviteRoomCode: document.getElementById('invite-room-code'),
   nicknameInput: document.getElementById('nickname-input'),
   hostRoomBtn: document.getElementById('host-room-btn'),
+  entryDivider: document.getElementById('entry-divider'),
   joinRoomForm: document.getElementById('join-room-form'),
   joinCodeInput: document.getElementById('join-code-input'),
   joinRoomBtn: document.getElementById('join-room-btn'),
+  clearInviteBtn: document.getElementById('clear-invite-btn'),
   entryAuthNote: document.getElementById('entry-auth-note'),
+  demoCallout: document.getElementById('demo-callout'),
   startDemoBtn: document.getElementById('start-demo-btn'),
 
   lobbyRoomCode: document.getElementById('lobby-room-code'),
@@ -128,6 +133,8 @@ const state = {
   mode: 'idle', // 'idle' | 'online' | 'demo'
   user: null,
   roomCode: null,
+  inviteRoomCode: '',
+  autoRejoinAttempted: false,
   selectedRounds: 5,
   usedCategories: [],
   room: null,
@@ -274,6 +281,42 @@ function updateTopbar() {
   }
 }
 
+function setRoomQueryParam(roomCode) {
+  try {
+    const url = new URL(window.location.href);
+    if (roomCode) {
+      url.searchParams.set('room', roomCode);
+    } else {
+      url.searchParams.delete('room');
+    }
+    window.history.replaceState({}, '', `${url.pathname}${url.search}`);
+  } catch {
+    // Ignore history API errors
+  }
+}
+
+function applyEntryInviteMode(code) {
+  const isInvite = Boolean(code && code.length === 4);
+  els.inviteJoinBanner.classList.toggle('hidden', !isInvite);
+  els.hostRoomBtn.classList.toggle('hidden', isInvite);
+  els.entryDivider.classList.toggle('hidden', isInvite);
+  els.joinCodeInput.classList.toggle('hidden', isInvite);
+  els.demoCallout.classList.toggle('hidden', isInvite);
+  els.clearInviteBtn.classList.toggle('hidden', !isInvite);
+  els.joinRoomForm.classList.toggle('is-invite-mode', isInvite);
+
+  if (isInvite) {
+    els.inviteRoomCode.textContent = code;
+    els.joinCodeInput.value = code;
+    els.joinRoomBtn.className = 'btn btn-primary btn-block';
+    els.joinRoomBtn.textContent = `Join Room ${code}`;
+  } else {
+    els.joinCodeInput.value = '';
+    els.joinRoomBtn.className = 'btn btn-secondary';
+    els.joinRoomBtn.textContent = 'Join';
+  }
+}
+
 function initFromQueryParams() {
   const params = new URLSearchParams(window.location.search);
   const code = (params.get('room') || '')
@@ -281,7 +324,11 @@ function initFromQueryParams() {
     .replace(/[^A-Z]/g, '')
     .slice(0, 4);
   if (code.length === 4) {
-    els.joinCodeInput.value = code;
+    state.inviteRoomCode = code;
+    applyEntryInviteMode(code);
+  } else {
+    state.inviteRoomCode = '';
+    applyEntryInviteMode('');
   }
   if (!isFirebaseConfigured) {
     els.entryAuthNote.textContent =
@@ -652,6 +699,10 @@ function leaveRoom() {
   state.autoRevealTriggeredKey = '';
   state.initializingRoundKey = '';
   state.isInitializingRound = false;
+  state.inviteRoomCode = '';
+  state.autoRejoinAttempted = false;
+  setRoomQueryParam('');
+  applyEntryInviteMode('');
   clearBanner();
   updateTopbar();
   showView('entry');
@@ -903,6 +954,7 @@ async function hostOnlineRoom() {
     state.mode = 'online';
     state.roomCode = roomCode;
     state.usedCategories = [];
+    setRoomQueryParam(roomCode);
     updateTopbar();
     attachOnlineRoomListeners(roomCode);
   } catch (err) {
@@ -984,6 +1036,7 @@ async function joinOnlineRoom(rawCode) {
 
     state.mode = 'online';
     state.roomCode = roomCode;
+    setRoomQueryParam(roomCode);
     updateTopbar();
     attachOnlineRoomListeners(roomCode);
   } catch (err) {
@@ -994,6 +1047,27 @@ async function joinOnlineRoom(rawCode) {
     }
   } finally {
     els.joinRoomBtn.disabled = false;
+  }
+}
+
+async function tryAutoRejoinInvitedRoom(roomCode, user) {
+  if (!isFirebaseConfigured || !db || !user || !roomCode || state.mode !== 'idle') return;
+  state.autoRejoinAttempted = true;
+  try {
+    const roomSnap = await getDoc(doc(db, 'rooms', roomCode));
+    if (!roomSnap.exists()) return;
+    const roomData = roomSnap.data();
+    const isHostOrMember =
+      roomData.hostUid === user.uid ||
+      (Array.isArray(roomData.playerUids) && roomData.playerUids.includes(user.uid));
+    if (!isHostOrMember) return;
+
+    state.mode = 'online';
+    state.roomCode = roomCode;
+    updateTopbar();
+    attachOnlineRoomListeners(roomCode);
+  } catch {
+    // Stay on the invite join screen if lookup fails
   }
 }
 
@@ -2075,6 +2149,25 @@ els.revealReplayBtn.addEventListener('click', () => {
 els.nextRoundBtn.addEventListener('click', startOrAdvanceRound);
 els.playAgainBtn.addEventListener('click', resetRoomToLobby);
 
+els.clearInviteBtn.addEventListener('click', () => {
+  state.inviteRoomCode = '';
+  state.autoRejoinAttempted = false;
+  setRoomQueryParam('');
+  applyEntryInviteMode('');
+  clearBanner();
+});
+
+els.nicknameInput.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter' && state.inviteRoomCode) {
+    ev.preventDefault();
+    joinOnlineRoom(state.inviteRoomCode);
+  }
+});
+
+initFromQueryParams();
+clearWaveformCanvas();
+showView('entry');
+
 // Auth state listener (cleans up all Firestore subscriptions on sign-out)
 if (isFirebaseConfigured && auth) {
   onAuthStateChanged(auth, (user) => {
@@ -2082,13 +2175,12 @@ if (isFirebaseConfigured && auth) {
     if (user && !els.nicknameInput.value.trim() && user.displayName) {
       els.nicknameInput.value = sanitizeNickname(user.displayName.split(' ')[0]);
     }
+    if (user && state.inviteRoomCode && state.mode === 'idle' && !state.autoRejoinAttempted) {
+      tryAutoRejoinInvitedRoom(state.inviteRoomCode, user);
+    }
     if (!user && state.mode === 'online') {
       detachRoomListeners();
       leaveRoom();
     }
   });
 }
-
-initFromQueryParams();
-clearWaveformCanvas();
-showView('entry');

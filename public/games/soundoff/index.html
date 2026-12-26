@@ -14,8 +14,8 @@
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles/tokens.css?v=6" />
-    <link rel="stylesheet" href="/games/soundoff/soundoff.css?v=6" />
+    <link rel="stylesheet" href="/styles/tokens.css?v=7" />
+    <link rel="stylesheet" href="/games/soundoff/soundoff.css?v=7" />
   </head>
   <body>
     <header class="game-topbar">
@@ -45,6 +45,11 @@
         </div>
 
         <div class="surface-card card-pad stack-md">
+          <div id="invite-join-banner" class="invite-banner hidden">
+            <span class="invite-kicker">You’re invited to Room</span>
+            <strong class="invite-code-badge" id="invite-room-code">----</strong>
+          </div>
+
           <div>
             <label class="field-label" for="nickname-input">Your Nickname</label>
             <input
@@ -61,7 +66,7 @@
             Host New Room
           </button>
 
-          <div class="divider-row"><span>or join a friend</span></div>
+          <div class="divider-row" id="entry-divider"><span>or join a friend</span></div>
 
           <form id="join-room-form" class="join-row">
             <label class="sr-only" for="join-code-input">4-Letter Room Code</label>
@@ -79,12 +84,16 @@
             <button type="submit" class="btn btn-secondary" id="join-room-btn">Join</button>
           </form>
 
+          <button type="button" class="btn btn-ghost hidden" id="clear-invite-btn">
+            Host a new room or use another code
+          </button>
+
           <p class="auth-footnote" id="entry-auth-note">
             No account needed—just enter a nickname to host or join a room.
           </p>
         </div>
 
-        <div class="demo-callout">
+        <div class="demo-callout" id="demo-callout">
           <div>
             <h2>Want to try it solo first?</h2>
             <p>Test recording, guessing, and scoring right away in single-device Demo Mode.</p>
@@ -335,6 +344,6 @@
       </section>
     </main>
 
-    <script type="module" src="/games/soundoff/app.js?v=6"></script>
+    <script type="module" src="/games/soundoff/app.js?v=7"></script>
   </body>
 </html>
