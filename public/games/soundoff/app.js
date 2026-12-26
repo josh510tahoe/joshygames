@@ -111,7 +111,6 @@ const els = {
   revealGuessList: document.getElementById('reveal-guess-list'),
   revealScoreboard: document.getElementById('reveal-scoreboard'),
   nextRoundBtn: document.getElementById('next-round-btn'),
-  revealGuestWait: document.getElementById('reveal-guest-wait'),
 
   winnerHeadline: document.getElementById('winner-headline'),
   winnerSubtext: document.getElementById('winner-subtext'),
@@ -155,6 +154,7 @@ const state = {
   isSubmittingGuess: false,
   autoRevealTriggeredKey: '',
   autoRevealTimer: 0,
+  initializingRoundKey: '',
 };
 
 // Helpers
@@ -637,6 +637,7 @@ function leaveRoom() {
   state.pendingGuessWord = '';
   state.isSubmittingGuess = false;
   state.autoRevealTriggeredKey = '';
+  state.initializingRoundKey = '';
   clearBanner();
   updateTopbar();
   showView('entry');
@@ -648,9 +649,11 @@ function syncSecretSubscription() {
   const gameNum = state.room.gameNumber || 1;
   const roundNum = state.room.roundNumber || 0;
   const secretDocId = `g${gameNum}_r${roundNum}`;
+  const activeRound = getCurrentRoundDoc();
   const canSeeSecret =
     roundNum > 0 &&
-    (uid === state.room.soundMakerUid || uid === state.room.hostUid) &&
+    uid === state.room.soundMakerUid &&
+    Boolean(activeRound) &&
     (state.room.status === 'recording' || state.room.status === 'guessing');
 
   if (!canSeeSecret) {
@@ -659,6 +662,7 @@ function syncSecretSubscription() {
       state.secretUnsub = null;
       state.secretWatchedRound = '';
     }
+    state.secretWord = '';
     return;
   }
 
@@ -703,6 +707,7 @@ function attachOnlineRoomListeners(roomCode) {
         return;
       }
       state.room = snap.data();
+      ensureMakerRoundInitialized();
       syncSecretSubscription();
       renderActiveRoom();
     },
@@ -738,6 +743,8 @@ function attachOnlineRoomListeners(roomCode) {
     collection(db, 'rooms', roomCode, 'rounds'),
     (snap) => {
       state.rounds = snap.docs.map((d) => d.data());
+      ensureMakerRoundInitialized();
+      syncSecretSubscription();
       renderActiveRoom();
     },
     (err) => {
@@ -945,12 +952,19 @@ async function joinOnlineRoom(rawCode) {
 async function startOrAdvanceRound() {
   clearBanner();
   if (!state.room) return;
+  const startingStatus = state.room.status;
+  const startingRound = state.room.roundNumber || 0;
   const gameNum = state.room.gameNumber || 1;
-  const nextRound = (state.room.roundNumber || 0) + 1;
+  const nextRound = startingRound + 1;
+
+  els.startGameBtn.disabled = true;
+  els.nextRoundBtn.disabled = true;
 
   if (nextRound > (state.room.totalRounds || state.selectedRounds)) {
     if (state.mode === 'demo') {
       state.room.status = 'finished';
+      els.startGameBtn.disabled = false;
+      els.nextRoundBtn.disabled = false;
       renderActiveRoom();
       return;
     }
@@ -960,19 +974,24 @@ async function startOrAdvanceRound() {
         updatedAt: Date.now(),
       });
     } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.UPDATE, `rooms/${state.roomCode}`);
-      } catch {
-        showBanner('Could not finish game.');
+      if (state.room?.status === startingStatus && (state.room?.roundNumber || 0) === startingRound) {
+        try {
+          handleFirestoreError(err, OperationType.UPDATE, `rooms/${state.roomCode}`);
+        } catch {
+          showBanner('Could not finish game.');
+        }
       }
+    } finally {
+      els.startGameBtn.disabled = false;
+      els.nextRoundBtn.disabled = false;
     }
     return;
   }
 
   const orderedUids =
-    state.players.length > 0
-      ? state.players.map((p) => p.uid)
-      : state.room.playerUids || [];
+    Array.isArray(state.room.playerUids) && state.room.playerUids.length > 0
+      ? state.room.playerUids
+      : state.players.map((p) => p.uid);
   const makerUid =
     state.mode === 'demo'
       ? nextRound % 2 === 1
@@ -982,28 +1001,29 @@ async function startOrAdvanceRound() {
   const makerObj = state.players.find((p) => p.uid === makerUid);
   const makerName = makerObj?.nickname || 'Sound Maker';
 
-  const pack = pickPromptPack(state.usedCategories);
-  state.usedCategories.push(pack.category);
-  const totalRounds = state.room.roundNumber === 0 ? state.selectedRounds : state.room.totalRounds;
-  const now = Date.now();
-  const roundDocId = `g${gameNum}_r${nextRound}`;
-
-  const newRoundDoc = {
-    gameNumber: gameNum,
-    roundNumber: nextRound,
-    soundMakerUid: makerUid,
-    soundMakerName: makerName,
-    promptCategory: pack.category,
-    promptWords: pack.words,
-    audioDataUrl: '',
-    audioMimeType: '',
-    audioDurationMs: 0,
-    revealedWord: '',
-    createdAt: now,
-    updatedAt: now,
-  };
-
   if (state.mode === 'demo') {
+    const syncedUsedCategories = state.rounds
+      .filter((r) => r.gameNumber === gameNum && r.promptCategory)
+      .map((r) => r.promptCategory);
+    const pack = pickPromptPack([...new Set([...state.usedCategories, ...syncedUsedCategories])]);
+    state.usedCategories.push(pack.category);
+    const totalRounds = startingRound === 0 ? state.selectedRounds : state.room.totalRounds;
+    const now = Date.now();
+    const newRoundDoc = {
+      gameNumber: gameNum,
+      roundNumber: nextRound,
+      soundMakerUid: makerUid,
+      soundMakerName: makerName,
+      promptCategory: pack.category,
+      promptWords: pack.words,
+      audioDataUrl: '',
+      audioMimeType: '',
+      audioDurationMs: 0,
+      revealedWord: '',
+      createdAt: now,
+      updatedAt: now,
+    };
+
     state.secretWord = pack.targetWord;
     state.rounds.push(newRoundDoc);
     state.room = {
@@ -1016,6 +1036,8 @@ async function startOrAdvanceRound() {
       soundMakerName: makerName,
       updatedAt: now,
     };
+    els.startGameBtn.disabled = false;
+    els.nextRoundBtn.disabled = false;
     resetRecorderState();
     renderActiveRoom();
 
@@ -1057,30 +1079,93 @@ async function startOrAdvanceRound() {
     return;
   }
 
+  const totalRounds = startingRound === 0 ? state.selectedRounds : state.room.totalRounds;
+  const now = Date.now();
+
   try {
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'rooms', state.roomCode, 'rounds', roundDocId), newRoundDoc);
-    batch.set(doc(db, 'rooms', state.roomCode, 'secrets', roundDocId), {
-      gameNumber: gameNum,
-      roundNumber: nextRound,
-      soundMakerUid: makerUid,
-      targetWord: pack.targetWord,
-      createdAt: now,
-    });
-    batch.update(doc(db, 'rooms', state.roomCode), {
+    const roomUpdate = {
       status: 'recording',
       roundNumber: nextRound,
-      totalRounds,
       soundMakerUid: makerUid,
       soundMakerName: makerName,
       updatedAt: now,
+    };
+    if (startingRound === 0) {
+      roomUpdate.totalRounds = totalRounds;
+    }
+    await updateDoc(doc(db, 'rooms', state.roomCode), roomUpdate);
+  } catch (err) {
+    if (state.room?.status === startingStatus && (state.room?.roundNumber || 0) === startingRound) {
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, `rooms/${state.roomCode}`);
+      } catch {
+        showBanner('Could not start the round. Please try again.');
+      }
+    }
+  } finally {
+    els.startGameBtn.disabled = false;
+    els.nextRoundBtn.disabled = false;
+  }
+}
+
+async function ensureMakerRoundInitialized() {
+  if (state.mode !== 'online' || !state.user || !state.roomCode || !state.room) return;
+  const room = state.room;
+  if (room.status !== 'recording' || room.roundNumber < 1) return;
+  if (state.user.uid !== room.soundMakerUid) return;
+  if (getCurrentRoundDoc()) return;
+
+  const gameNum = room.gameNumber || 1;
+  const roundNum = room.roundNumber;
+  const roundDocId = `g${gameNum}_r${roundNum}`;
+  if (state.initializingRoundKey === roundDocId) return;
+  state.initializingRoundKey = roundDocId;
+
+  try {
+    const existingRound = await getDoc(doc(db, 'rooms', state.roomCode, 'rounds', roundDocId));
+    if (existingRound.exists()) return;
+
+    const syncedUsedCategories = state.rounds
+      .filter((r) => r.gameNumber === gameNum && r.promptCategory)
+      .map((r) => r.promptCategory);
+    const pack = pickPromptPack([...new Set([...state.usedCategories, ...syncedUsedCategories])]);
+    state.usedCategories.push(pack.category);
+    const now = Date.now();
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'rooms', state.roomCode, 'rounds', roundDocId), {
+      gameNumber: gameNum,
+      roundNumber: roundNum,
+      soundMakerUid: room.soundMakerUid,
+      soundMakerName: room.soundMakerName || 'Sound Maker',
+      promptCategory: pack.category,
+      promptWords: pack.words,
+      audioDataUrl: '',
+      audioMimeType: '',
+      audioDurationMs: 0,
+      revealedWord: '',
+      createdAt: now,
+      updatedAt: now,
+    });
+    batch.set(doc(db, 'rooms', state.roomCode, 'secrets', roundDocId), {
+      gameNumber: gameNum,
+      roundNumber: roundNum,
+      soundMakerUid: room.soundMakerUid,
+      targetWord: pack.targetWord,
+      createdAt: now,
     });
     await batch.commit();
+    state.secretWord = pack.targetWord;
+    syncSecretSubscription();
+    renderActiveRoom();
   } catch (err) {
-    try {
-      handleFirestoreError(err, OperationType.WRITE, `rooms/${state.roomCode}`);
-    } catch {
-      showBanner('Could not start the round. Please try again.');
+    state.initializingRoundKey = '';
+    if (!getCurrentRoundDoc() && state.room?.status === 'recording') {
+      try {
+        handleFirestoreError(err, OperationType.CREATE, `rooms/${state.roomCode}/rounds/${roundDocId}`);
+      } catch {
+        showBanner('Could not draw your prompt for this round. Please refresh.');
+      }
     }
   }
 }
@@ -1516,31 +1601,41 @@ function renderActiveRoom() {
   if (room.status === 'recording') {
     showView('recording');
     els.recRoundTag.textContent = `Round ${room.roundNumber} of ${room.totalRounds}`;
-    els.recCategoryTag.textContent = activeRound?.promptCategory || 'Sound Round';
+    els.recCategoryTag.textContent = activeRound?.promptCategory || 'Loading prompt...';
 
     els.makerRecordPanel.classList.toggle('hidden', !isMaker);
     els.guesserWaitPanel.classList.toggle('hidden', isMaker);
 
     const words = activeRound?.promptWords || [];
     if (isMaker) {
+      els.recordBtn.disabled = !activeRound;
       els.makerWordList.replaceChildren();
-      words.forEach((word) => {
-        const li = document.createElement('li');
-        const isSecret = Boolean(state.secretWord && word === state.secretWord);
-        li.className = `word-row${isSecret ? ' is-secret' : ''}`;
-        const span = document.createElement('span');
-        span.textContent = word;
-        li.appendChild(span);
-        if (isSecret) {
-          const pill = document.createElement('span');
-          pill.className = 'secret-pill';
-          pill.textContent = 'Make this sound';
-          li.appendChild(pill);
-        }
-        els.makerWordList.appendChild(li);
-      });
+      if (!activeRound) {
+        const loading = document.createElement('li');
+        loading.className = 'word-row';
+        loading.textContent = 'Drawing your secret word...';
+        els.makerWordList.appendChild(loading);
+      } else {
+        words.forEach((word) => {
+          const li = document.createElement('li');
+          const isSecret = Boolean(state.secretWord && word === state.secretWord);
+          li.className = `word-row${isSecret ? ' is-secret' : ''}`;
+          const span = document.createElement('span');
+          span.textContent = word;
+          li.appendChild(span);
+          if (isSecret) {
+            const pill = document.createElement('span');
+            pill.className = 'secret-pill';
+            pill.textContent = 'Make this sound';
+            li.appendChild(pill);
+          }
+          els.makerWordList.appendChild(li);
+        });
+      }
     } else {
-      els.waitMakerHeadline.textContent = `${room.soundMakerName} is making a sound...`;
+      els.waitMakerHeadline.textContent = activeRound
+        ? `${room.soundMakerName} is making a sound...`
+        : `${room.soundMakerName} is drawing a secret word...`;
       els.waitWordList.replaceChildren();
       words.forEach((word) => {
         const li = document.createElement('li');
@@ -1570,7 +1665,7 @@ function renderActiveRoom() {
 
     els.guesserChoiceWrap.classList.toggle('hidden', isMaker);
     els.makerRevealWrap.classList.toggle('hidden', !isMaker);
-    els.hostOverrideReveal.classList.toggle('hidden', !isHost || isMaker);
+    els.hostOverrideReveal.classList.toggle('hidden', !isHost || isMaker || !myGuess);
 
     if (isMaker) {
       els.guessKicker.textContent = 'Your Sound is Live';
@@ -1725,9 +1820,9 @@ function renderActiveRoom() {
     renderScoreboard(els.revealScoreboard, scoreMap, deltaMap);
 
     const isLastRound = room.roundNumber >= room.totalRounds;
-    els.nextRoundBtn.classList.toggle('hidden', !isHost);
+    els.nextRoundBtn.classList.remove('hidden');
+    els.nextRoundBtn.disabled = false;
     els.nextRoundBtn.textContent = isLastRound ? 'See Final Podium' : 'Next Round';
-    els.revealGuestWait.classList.toggle('hidden', isHost);
     return;
   }
 
