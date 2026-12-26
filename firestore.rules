@@ -12,68 +12,76 @@ rules_version = '2';
 //   soundMakerUid: string (required, size <= 128),
 //   soundMakerName: string (required, size <= 24),
 //   createdAt: int (required, immutable, > 0),
-//   updatedAt: int (required, > 0)
-// - Subcollection /rooms/{roomCode}/players/{playerUid} (ID: Firebase Auth UID) -> profiles only (scores derived client-side from verified rounds + immutable guesses):
+//   updatedAt: int (required, > 0),
+//   expiresAt: timestamp (required, refreshed up to 2h after last activity; Firestore TTL field)
+// - Subcollection /rooms/{roomCode}/players/{playerUid} (ID: Firebase Auth UID) -> profiles only:
 //   uid: string (required, immutable, == playerUid),
 //   nickname: string (required, size 1..24),
 //   avatarColor: string (required, hex #RRGGBB),
 //   isHost: bool (required, immutable),
-//   joinedAt: int (required, immutable, > 0)
-// - Subcollection /rooms/{roomCode}/rounds/{roundId} (ID: g{gameNumber}_r{roundNumber}) -> member-only prompts, voice audio, and verified reveal:
+//   joinedAt: int (required, immutable, > 0),
+//   expiresAt: timestamp (required, immutable, Firestore TTL field)
+// - Subcollection /rooms/{roomCode}/rounds/{roundId} (ID: g{gameNumber}_r{roundNumber}) -> member-only prompts, temporary voice clip (wiped when round ends), and verified reveal:
 //   gameNumber: int (required, immutable, 1..1000),
 //   roundNumber: int (required, immutable, 1..15),
 //   soundMakerUid: string (required, immutable, size 1..128),
 //   soundMakerName: string (required, immutable, size 1..24),
 //   promptCategory: string (required, immutable, size 1..40),
 //   promptWords: list<string> (required, immutable, exactly 5 unique non-empty strings <= 48 chars each),
-//   audioDataUrl: string (required, '' then set once to data:audio/* <= 450000 chars),
-//   audioMimeType: string (required, '' then set once to audio/* <= 64 chars),
-//   audioDurationMs: int (required, 0..5000),
+//   audioDataUrl: string (required, '' then set once on recording->guessing, then wiped to '' atomically on reveal->recording/finished),
+//   audioMimeType: string (required, '' then set once on recording->guessing, then wiped to '' on round end),
+//   audioDurationMs: int (required, 0..5000, reset to 0 on round end),
 //   revealedWord: string (required, '' then set once to secrets/{roundId}.targetWord),
 //   createdAt: int (required, immutable, > 0),
-//   updatedAt: int (required, > 0)
+//   updatedAt: int (required, > 0),
+//   expiresAt: timestamp (required, immutable, Firestore TTL field)
 // - Subcollection /rooms/{roomCode}/secrets/{roundId} (ID: g{gameNumber}_r{roundNumber}) -> immutable round secret:
 //   gameNumber: int (required, 1..1000),
 //   roundNumber: int (required, 1..15),
 //   soundMakerUid: string (required, size 1..128),
 //   targetWord: string (required, size 1..48),
-//   createdAt: int (required, > 0)
+//   createdAt: int (required, > 0),
+//   expiresAt: timestamp (required, Firestore TTL field)
 // - Subcollection /rooms/{roomCode}/guesses/{guessId} (ID: g{gameNumber}_r{roundNumber}_{uid}) -> immutable locked guess:
 //   uid: string (required, == request.auth.uid),
 //   nickname: string (required, size 1..24),
 //   gameNumber: int (required, 1..1000),
 //   roundNumber: int (required, 1..15),
 //   word: string (required, in rounds/{roundId}.promptWords, size 1..48),
-//   submittedAt: int (required, > 0)
+//   submittedAt: int (required, > 0),
+//   expiresAt: timestamp (required, Firestore TTL field)
 //
 // Access Matrix:
 // - /rooms/{roomCode}:
-//   get: authenticated user (join-by-code lookup; contains zero voice media or secrets); list: denied;
-//   create: authenticated host (hostUid == request.auth.uid, status == 'lobby', playerUids == [uid], atomic with players/{uid} create);
-//   update: joining peer (strict append own uid only, atomic with players/{uid} create),
+//   get: authenticated user (join-by-code & expiry check; contains zero voice media or secrets); list: denied;
+//   create: authenticated host (hostUid == request.auth.uid, status == 'lobby', playerUids == [uid], atomic with players/{uid} create, bounded 2h expiresAt);
+//   update: ONLY while room is not expired (isRoomActive(resource.data)):
+//           joining peer (strict append own uid only, atomic with players/{uid} create),
 //           host (lobby -> recording for round 1; finished -> lobby with gameNumber + 1),
-//           any room member (reveal -> recording for next round enforcing deterministic turn rotation; reveal -> finished ONLY when roundNumber >= totalRounds),
+//           any room member (reveal -> recording enforcing deterministic turn rotation + atomic wipe of finished round's audio; reveal -> finished when roundNumber >= totalRounds + atomic wipe of finished round's audio),
 //           active soundMaker (recording -> guessing, atomic with rounds/{roundId} audio upload),
-//           active soundMaker or host (guessing -> reveal, atomic with rounds/{roundId} verified reveal);
-//   delete: denied.
+//           active soundMaker or host (after locking in own guess) (guessing -> reveal, atomic with rounds/{roundId} verified reveal);
+//   delete: denied (handled automatically by Firestore TTL).
 // - /rooms/{roomCode}/players/{playerUid}:
 //   get, list: authenticated room members;
-//   create: self (playerUid == request.auth.uid, atomic with room create or join, isHost verified against room hostUid);
-//   update: room member self only (nickname/avatarColor only; no client-writable score field);
+//   create: self (playerUid == request.auth.uid, active room, atomic with room create or join, isHost verified);
+//   update: room member self only while room is active (nickname/avatarColor only);
 //   delete: denied.
 // - /rooms/{roomCode}/rounds/{roundId}:
-//   get, list: authenticated room members only (voice recordings never exposed to non-members);
-//   create: active soundMaker ONLY during recording, atomic with secrets/{roundId} create (guessers never author prompts or secrets);
-//   update: active soundMaker once for current round (set audio fields during atomic recording -> guessing),
-//           active soundMaker or host once for current round (set revealedWord matching secrets/{roundId}.targetWord during atomic guessing -> reveal);
+//   get, list: authenticated room members only;
+//   create: active soundMaker ONLY during active recording, atomic with secrets/{roundId} create;
+//   update: while room is active, for current round only:
+//           active soundMaker once (set audio fields during atomic recording -> guessing),
+//           active soundMaker or host-after-guess once (set verified revealedWord during atomic guessing -> reveal),
+//           any room member (wipe audioDataUrl/audioMimeType/audioDurationMs to empty/0 during atomic reveal -> recording or reveal -> finished);
 //   delete: denied.
 // - /rooms/{roomCode}/secrets/{roundId}:
-//   get: active soundMaker, OR host during guessing ONLY after locking in their own guess (with resource != null guard); list: denied;
-//   create: active soundMaker ONLY during recording, atomic with rounds/{roundId} create;
+//   get: active soundMaker, OR host during current round's guessing ONLY after locking in their own guess; list: denied;
+//   create: active soundMaker ONLY during active recording, atomic with rounds/{roundId} create;
 //   update, delete: denied.
 // - /rooms/{roomCode}/guesses/{guessId}:
 //   get, list: authenticated room members;
-//   create: authenticated room member (not soundMaker) during guessing, one immutable guess per round matching rounds/{roundId}.promptWords;
+//   create: authenticated room member (not soundMaker) during active guessing, one immutable guess per round;
 //   update, delete: denied.
 
 service cloud.firestore {
@@ -103,6 +111,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/rooms/$(roomCode)/secrets/$(roundId);
     }
 
+    function playerPath(roomCode, playerUid) {
+      return /databases/$(database)/documents/rooms/$(roomCode)/players/$(playerUid);
+    }
+
     function getRoom(roomCode) {
       return get(roomPath(roomCode)).data;
     }
@@ -115,6 +127,23 @@ service cloud.firestore {
       return isAuthenticated()
         && exists(roomPath(roomCode))
         && request.auth.uid in getRoom(roomCode).playerUids;
+    }
+
+    function isRoomActive(roomData) {
+      return ('expiresAt' in roomData && roomData.expiresAt is timestamp && roomData.expiresAt > request.time)
+        || (!('expiresAt' in roomData) && roomData.get('updatedAt', 0) + 7200000 > request.time.toMillis());
+    }
+
+    function isValidRoomExpiresAt(ts) {
+      return ts is timestamp
+        && ts >= request.time + duration.value(90, 'm')
+        && ts <= request.time + duration.value(150, 'm');
+    }
+
+    function isValidSubdocExpiresAt(ts) {
+      return ts is timestamp
+        && ts >= request.time + duration.value(20, 'h')
+        && ts <= request.time + duration.value(28, 'h');
     }
 
     function isValidPromptWord(w) {
@@ -135,11 +164,11 @@ service cloud.firestore {
     function isValidRoom(data, roomCode) {
       return data.keys().hasAll([
           'roomCode', 'hostUid', 'status', 'gameNumber', 'roundNumber', 'totalRounds',
-          'playerUids', 'soundMakerUid', 'soundMakerName', 'createdAt', 'updatedAt'
+          'playerUids', 'soundMakerUid', 'soundMakerName', 'createdAt', 'updatedAt', 'expiresAt'
         ])
         && data.keys().hasOnly([
           'roomCode', 'hostUid', 'status', 'gameNumber', 'roundNumber', 'totalRounds',
-          'playerUids', 'soundMakerUid', 'soundMakerName', 'createdAt', 'updatedAt'
+          'playerUids', 'soundMakerUid', 'soundMakerName', 'createdAt', 'updatedAt', 'expiresAt'
         ])
         && data.roomCode is string
         && data.roomCode == roomCode
@@ -170,12 +199,13 @@ service cloud.firestore {
         && data.createdAt is int
         && data.createdAt > 0
         && data.updatedAt is int
-        && data.updatedAt > 0;
+        && data.updatedAt > 0
+        && isValidRoomExpiresAt(data.expiresAt);
     }
 
     function isValidPlayer(data, playerUid) {
-      return data.keys().hasAll(['uid', 'nickname', 'avatarColor', 'isHost', 'joinedAt'])
-        && data.keys().hasOnly(['uid', 'nickname', 'avatarColor', 'isHost', 'joinedAt'])
+      return data.keys().hasAll(['uid', 'nickname', 'avatarColor', 'isHost', 'joinedAt', 'expiresAt'])
+        && data.keys().hasOnly(['uid', 'nickname', 'avatarColor', 'isHost', 'joinedAt', 'expiresAt'])
         && data.uid is string
         && data.uid == playerUid
         && data.uid.size() >= 1
@@ -188,19 +218,20 @@ service cloud.firestore {
         && data.avatarColor.matches('^#[0-9A-Fa-f]{6}$')
         && data.isHost is bool
         && data.joinedAt is int
-        && data.joinedAt > 0;
+        && data.joinedAt > 0
+        && data.expiresAt is timestamp;
     }
 
     function isValidRound(data, roundId) {
       return data.keys().hasAll([
           'gameNumber', 'roundNumber', 'soundMakerUid', 'soundMakerName',
           'promptCategory', 'promptWords', 'audioDataUrl', 'audioMimeType',
-          'audioDurationMs', 'revealedWord', 'createdAt', 'updatedAt'
+          'audioDurationMs', 'revealedWord', 'createdAt', 'updatedAt', 'expiresAt'
         ])
         && data.keys().hasOnly([
           'gameNumber', 'roundNumber', 'soundMakerUid', 'soundMakerName',
           'promptCategory', 'promptWords', 'audioDataUrl', 'audioMimeType',
-          'audioDurationMs', 'revealedWord', 'createdAt', 'updatedAt'
+          'audioDurationMs', 'revealedWord', 'createdAt', 'updatedAt', 'expiresAt'
         ])
         && data.gameNumber is int
         && data.gameNumber >= 1
@@ -234,12 +265,13 @@ service cloud.firestore {
         && data.createdAt is int
         && data.createdAt > 0
         && data.updatedAt is int
-        && data.updatedAt > 0;
+        && data.updatedAt > 0
+        && data.expiresAt is timestamp;
     }
 
     function isValidSecret(data, roundId) {
-      return data.keys().hasAll(['gameNumber', 'roundNumber', 'soundMakerUid', 'targetWord', 'createdAt'])
-        && data.keys().hasOnly(['gameNumber', 'roundNumber', 'soundMakerUid', 'targetWord', 'createdAt'])
+      return data.keys().hasAll(['gameNumber', 'roundNumber', 'soundMakerUid', 'targetWord', 'createdAt', 'expiresAt'])
+        && data.keys().hasOnly(['gameNumber', 'roundNumber', 'soundMakerUid', 'targetWord', 'createdAt', 'expiresAt'])
         && data.gameNumber is int
         && data.gameNumber >= 1
         && data.gameNumber <= 1000
@@ -254,12 +286,13 @@ service cloud.firestore {
         && data.targetWord.size() >= 1
         && data.targetWord.size() <= 48
         && data.createdAt is int
-        && data.createdAt > 0;
+        && data.createdAt > 0
+        && isValidSubdocExpiresAt(data.expiresAt);
     }
 
     function isValidGuess(data, guessId) {
-      return data.keys().hasAll(['uid', 'nickname', 'gameNumber', 'roundNumber', 'word', 'submittedAt'])
-        && data.keys().hasOnly(['uid', 'nickname', 'gameNumber', 'roundNumber', 'word', 'submittedAt'])
+      return data.keys().hasAll(['uid', 'nickname', 'gameNumber', 'roundNumber', 'word', 'submittedAt', 'expiresAt'])
+        && data.keys().hasOnly(['uid', 'nickname', 'gameNumber', 'roundNumber', 'word', 'submittedAt', 'expiresAt'])
         && data.uid is string
         && data.uid == request.auth.uid
         && data.uid.size() >= 1
@@ -278,82 +311,89 @@ service cloud.firestore {
         && data.word.size() >= 1
         && data.word.size() <= 48
         && data.submittedAt is int
-        && data.submittedAt > 0;
+        && data.submittedAt > 0
+        && isValidSubdocExpiresAt(data.expiresAt);
     }
 
     function isPeerJoiningRoom(roomCode) {
       return resource.data.status != 'finished'
         && !(request.auth.uid in resource.data.playerUids)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playerUids', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playerUids', 'updatedAt', 'expiresAt'])
         && request.resource.data.playerUids.size() == resource.data.playerUids.size() + 1
         && request.resource.data.playerUids[0:resource.data.playerUids.size()] == resource.data.playerUids
         && request.resource.data.playerUids[resource.data.playerUids.size()] == request.auth.uid
         && request.resource.data.playerUids.size() == request.resource.data.playerUids.toSet().size()
-        && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid));
+        && existsAfter(playerPath(roomCode, request.auth.uid));
     }
 
     function isMakerAdvancingToGuessing(roomCode) {
-      return request.auth.uid == resource.data.soundMakerUid
-        && resource.data.status == 'recording'
+      return resource.data.status == 'recording'
         && request.resource.data.status == 'guessing'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.auth.uid == resource.data.soundMakerUid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'expiresAt'])
         && existsAfter(roundPath(roomCode, 'g' + string(resource.data.gameNumber) + '_r' + string(resource.data.roundNumber)))
         && getAfter(roundPath(roomCode, 'g' + string(resource.data.gameNumber) + '_r' + string(resource.data.roundNumber))).data.audioDataUrl.size() > 0;
     }
 
     function isAdvancingToReveal(roomCode) {
-      return (
+      return resource.data.status == 'guessing'
+        && request.resource.data.status == 'reveal'
+        && (
           request.auth.uid == resource.data.soundMakerUid
           || (
             request.auth.uid == resource.data.hostUid
             && exists(/databases/$(database)/documents/rooms/$(roomCode)/guesses/$('g' + string(resource.data.gameNumber) + '_r' + string(resource.data.roundNumber) + '_' + request.auth.uid))
           )
         )
-        && resource.data.status == 'guessing'
-        && request.resource.data.status == 'reveal'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'expiresAt'])
         && existsAfter(roundPath(roomCode, 'g' + string(resource.data.gameNumber) + '_r' + string(resource.data.roundNumber)))
         && getAfter(roundPath(roomCode, 'g' + string(resource.data.gameNumber) + '_r' + string(resource.data.roundNumber))).data.revealedWord.size() > 0;
     }
 
-    function isHostStartingFromLobby() {
-      return request.auth.uid == resource.data.hostUid
-        && areImmutableFieldsUnchanged(['roomCode', 'hostUid', 'createdAt', 'playerUids', 'gameNumber'])
-        && resource.data.status == 'lobby'
-        && resource.data.roundNumber == 0
+    function isHostStartingFromLobby(roomCode) {
+      return resource.data.status == 'lobby'
         && request.resource.data.status == 'recording'
+        && request.auth.uid == resource.data.hostUid
+        && areImmutableFieldsUnchanged(['roomCode', 'hostUid', 'createdAt', 'playerUids', 'gameNumber'])
+        && resource.data.roundNumber == 0
         && request.resource.data.roundNumber == 1
         && request.resource.data.roundNumber <= request.resource.data.totalRounds
         && request.resource.data.soundMakerUid == resource.data.playerUids[0]
-        && request.resource.data.soundMakerName.size() >= 1;
+        && exists(playerPath(roomCode, request.resource.data.soundMakerUid))
+        && request.resource.data.soundMakerName == get(playerPath(roomCode, request.resource.data.soundMakerUid)).data.nickname;
     }
 
-    function isMemberAdvancingNextRound() {
-      return request.auth.uid in resource.data.playerUids
-        && areImmutableFieldsUnchanged(['roomCode', 'hostUid', 'createdAt', 'playerUids', 'gameNumber', 'totalRounds'])
-        && resource.data.status == 'reveal'
+    function isMemberAdvancingNextRound(roomCode) {
+      return resource.data.status == 'reveal'
         && request.resource.data.status == 'recording'
+        && request.auth.uid in resource.data.playerUids
+        && areImmutableFieldsUnchanged(['roomCode', 'hostUid', 'createdAt', 'playerUids', 'gameNumber', 'totalRounds'])
         && request.resource.data.roundNumber == resource.data.roundNumber + 1
         && request.resource.data.roundNumber <= resource.data.totalRounds
         && request.resource.data.soundMakerUid == resource.data.playerUids[(request.resource.data.roundNumber - 1) % resource.data.playerUids.size()]
-        && request.resource.data.soundMakerName.size() >= 1;
+        && exists(playerPath(roomCode, request.resource.data.soundMakerUid))
+        && request.resource.data.soundMakerName == get(playerPath(roomCode, request.resource.data.soundMakerUid)).data.nickname
+        && exists(roundPath(roomCode, 'g' + string(resource.data.gameNumber) + '_r' + string(resource.data.roundNumber)))
+        && getAfter(roundPath(roomCode, 'g' + string(resource.data.gameNumber) + '_r' + string(resource.data.roundNumber))).data.audioDataUrl == '';
     }
 
-    function isMemberFinishingGame() {
-      return request.auth.uid in resource.data.playerUids
-        && resource.data.status == 'reveal'
-        && resource.data.roundNumber >= resource.data.totalRounds
+    function isMemberFinishingGame(roomCode) {
+      return resource.data.status == 'reveal'
         && request.resource.data.status == 'finished'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+        && request.auth.uid in resource.data.playerUids
+        && resource.data.roundNumber >= resource.data.totalRounds
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'expiresAt'])
+        && exists(roundPath(roomCode, 'g' + string(resource.data.gameNumber) + '_r' + string(resource.data.roundNumber)))
+        && getAfter(roundPath(roomCode, 'g' + string(resource.data.gameNumber) + '_r' + string(resource.data.roundNumber))).data.audioDataUrl == '';
     }
 
     function isHostResettingRoom() {
-      return request.auth.uid == resource.data.hostUid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'gameNumber', 'roundNumber', 'soundMakerUid', 'soundMakerName', 'updatedAt'
-        ])
-        && resource.data.status == 'finished'
+      return resource.data.status == 'finished'
         && request.resource.data.status == 'lobby'
+        && request.auth.uid == resource.data.hostUid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'gameNumber', 'roundNumber', 'soundMakerUid', 'soundMakerName', 'updatedAt', 'expiresAt'
+        ])
         && request.resource.data.gameNumber == resource.data.gameNumber + 1
         && request.resource.data.roundNumber == 0
         && request.resource.data.soundMakerUid == ''
@@ -373,18 +413,19 @@ service cloud.firestore {
         && request.resource.data.playerUids == [request.auth.uid]
         && request.resource.data.soundMakerUid == ''
         && request.resource.data.soundMakerName == ''
-        && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid));
+        && existsAfter(playerPath(roomCode, request.auth.uid));
 
       allow update: if isAuthenticated()
+        && isRoomActive(resource.data)
         && isValidRoom(request.resource.data, roomCode)
         && areImmutableFieldsUnchanged(['roomCode', 'hostUid', 'createdAt'])
         && (
           isPeerJoiningRoom(roomCode)
           || isMakerAdvancingToGuessing(roomCode)
           || isAdvancingToReveal(roomCode)
-          || isHostStartingFromLobby()
-          || isMemberAdvancingNextRound()
-          || isMemberFinishingGame()
+          || isHostStartingFromLobby(roomCode)
+          || isMemberAdvancingNextRound(roomCode)
+          || isMemberFinishingGame(roomCode)
           || isHostResettingRoom()
         );
 
@@ -395,14 +436,17 @@ service cloud.firestore {
 
         allow create: if isOwner(playerUid)
           && isValidPlayer(request.resource.data, playerUid)
+          && isValidSubdocExpiresAt(request.resource.data.expiresAt)
           && existsAfter(roomPath(roomCode))
+          && isRoomActive(getRoomAfter(roomCode))
           && request.auth.uid in getRoomAfter(roomCode).playerUids
           && request.resource.data.isHost == (getRoomAfter(roomCode).hostUid == request.auth.uid);
 
         allow update: if isRoomMember(roomCode)
+          && isRoomActive(getRoom(roomCode))
           && isOwner(playerUid)
           && isValidPlayer(request.resource.data, playerUid)
-          && areImmutableFieldsUnchanged(['uid', 'isHost', 'joinedAt'])
+          && areImmutableFieldsUnchanged(['uid', 'isHost', 'joinedAt', 'expiresAt'])
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nickname', 'avatarColor']);
 
         allow delete: if false;
@@ -412,7 +456,9 @@ service cloud.firestore {
         allow get, list: if isRoomMember(roomCode);
 
         allow create: if isRoomMember(roomCode)
+          && isRoomActive(getRoom(roomCode))
           && isValidRound(request.resource.data, roundId)
+          && isValidSubdocExpiresAt(request.resource.data.expiresAt)
           && getRoom(roomCode).status == 'recording'
           && request.auth.uid == getRoom(roomCode).soundMakerUid
           && request.resource.data.gameNumber == getRoom(roomCode).gameNumber
@@ -426,17 +472,18 @@ service cloud.firestore {
           && existsAfter(secretPath(roomCode, roundId));
 
         allow update: if isRoomMember(roomCode)
+          && isRoomActive(getRoom(roomCode))
           && isValidRound(request.resource.data, roundId)
           && resource.data.gameNumber == getRoom(roomCode).gameNumber
           && resource.data.roundNumber == getRoom(roomCode).roundNumber
           && areImmutableFieldsUnchanged([
             'gameNumber', 'roundNumber', 'soundMakerUid', 'soundMakerName',
-            'promptCategory', 'promptWords', 'createdAt'
+            'promptCategory', 'promptWords', 'createdAt', 'expiresAt'
           ])
           && (
-            (request.auth.uid == resource.data.soundMakerUid
-              && getRoom(roomCode).status == 'recording'
+            (getRoom(roomCode).status == 'recording'
               && getRoomAfter(roomCode).status == 'guessing'
+              && request.auth.uid == resource.data.soundMakerUid
               && resource.data.audioDataUrl == ''
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                 'audioDataUrl', 'audioMimeType', 'audioDurationMs', 'updatedAt'
@@ -444,21 +491,30 @@ service cloud.firestore {
               && request.resource.data.audioDataUrl.size() > 0
               && request.resource.data.audioMimeType.size() > 0
               && request.resource.data.audioDurationMs >= 200)
-            || ((
+            || (getRoom(roomCode).status == 'guessing'
+              && getRoomAfter(roomCode).status == 'reveal'
+              && (
                 request.auth.uid == resource.data.soundMakerUid
                 || (
                   request.auth.uid == getRoom(roomCode).hostUid
                   && exists(/databases/$(database)/documents/rooms/$(roomCode)/guesses/$(roundId + '_' + request.auth.uid))
                 )
               )
-              && getRoom(roomCode).status == 'guessing'
-              && getRoomAfter(roomCode).status == 'reveal'
               && resource.data.revealedWord == ''
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                 'revealedWord', 'updatedAt'
               ])
               && exists(secretPath(roomCode, roundId))
               && get(secretPath(roomCode, roundId)).data.targetWord == request.resource.data.revealedWord)
+            || (getRoom(roomCode).status == 'reveal'
+              && getRoomAfter(roomCode).status in ['recording', 'finished']
+              && resource.data.revealedWord.size() > 0
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'audioDataUrl', 'audioMimeType', 'audioDurationMs', 'updatedAt'
+              ])
+              && request.resource.data.audioDataUrl == ''
+              && request.resource.data.audioMimeType == ''
+              && request.resource.data.audioDurationMs == 0)
           );
 
         allow delete: if false;
@@ -472,12 +528,15 @@ service cloud.firestore {
             || (
               request.auth.uid == getRoom(roomCode).hostUid
               && getRoom(roomCode).status == 'guessing'
+              && resource.data.gameNumber == getRoom(roomCode).gameNumber
+              && resource.data.roundNumber == getRoom(roomCode).roundNumber
               && exists(/databases/$(database)/documents/rooms/$(roomCode)/guesses/$(roundId + '_' + request.auth.uid))
             )
           );
         allow list: if false;
 
         allow create: if isRoomMember(roomCode)
+          && isRoomActive(getRoom(roomCode))
           && isValidSecret(request.resource.data, roundId)
           && getRoom(roomCode).status == 'recording'
           && request.auth.uid == getRoom(roomCode).soundMakerUid
@@ -494,11 +553,14 @@ service cloud.firestore {
         allow get, list: if isRoomMember(roomCode);
 
         allow create: if isRoomMember(roomCode)
+          && isRoomActive(getRoom(roomCode))
           && isValidGuess(request.resource.data, guessId)
           && getRoom(roomCode).status == 'guessing'
           && request.auth.uid != getRoom(roomCode).soundMakerUid
           && request.resource.data.gameNumber == getRoom(roomCode).gameNumber
           && request.resource.data.roundNumber == getRoom(roomCode).roundNumber
+          && exists(playerPath(roomCode, request.auth.uid))
+          && request.resource.data.nickname == get(playerPath(roomCode, request.auth.uid)).data.nickname
           && exists(roundPath(roomCode, 'g' + string(request.resource.data.gameNumber) + '_r' + string(request.resource.data.roundNumber)))
           && request.resource.data.word in get(roundPath(roomCode, 'g' + string(request.resource.data.gameNumber) + '_r' + string(request.resource.data.roundNumber))).data.promptWords;
 

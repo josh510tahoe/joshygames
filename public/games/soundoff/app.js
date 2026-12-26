@@ -17,20 +17,42 @@ import {
   OperationType,
   POPUP_FALLBACK_CODES,
   setDoc,
+  Timestamp,
   updateDoc,
   writeBatch,
-} from '/firebase-config.js?v=7';
+} from '/firebase-config.js?v=8';
 import {
   generateRoomCode,
   pickAvatarColor,
   pickPromptPack,
-} from '/games/soundoff/prompts.js?v=7';
+} from '/games/soundoff/prompts.js?v=8';
 
 normalizeLocalhostOrigin();
 
 const MAX_RECORD_MS = 4000;
 const CORRECT_GUESS_POINTS = 100;
 const SOUND_MAKER_BONUS_PER_CORRECT = 50;
+const ROOM_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours of inactivity
+const SUBDOC_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours for subcollection TTL cleanup
+
+function makeRoomExpiresAt(nowMs = Date.now()) {
+  return Timestamp.fromMillis(nowMs + ROOM_TTL_MS);
+}
+
+function makeSubdocExpiresAt(nowMs = Date.now()) {
+  return Timestamp.fromMillis(nowMs + SUBDOC_TTL_MS);
+}
+
+function isRoomExpired(roomData) {
+  if (!roomData) return false;
+  if (roomData.expiresAt && typeof roomData.expiresAt.toMillis === 'function') {
+    return roomData.expiresAt.toMillis() <= Date.now();
+  }
+  if (typeof roomData.updatedAt === 'number') {
+    return roomData.updatedAt + ROOM_TTL_MS <= Date.now();
+  }
+  return false;
+}
 
 // DOM references
 const els = {
@@ -779,11 +801,19 @@ function attachOnlineRoomListeners(roomCode) {
     doc(db, 'rooms', roomCode),
     (snap) => {
       if (!snap.exists()) {
-        showBanner('This room is no longer available.', { isError: false });
         leaveRoom();
+        showBanner('This room is no longer available.', { isError: false });
         return;
       }
-      state.room = snap.data();
+      const roomData = snap.data();
+      if (isRoomExpired(roomData)) {
+        leaveRoom();
+        showBanner('This room expired after 2 hours of inactivity. Start a new room to play!', {
+          isError: false,
+        });
+        return;
+      }
+      state.room = roomData;
       ensureMakerRoundInitialized();
       syncSecretSubscription();
       renderActiveRoom();
@@ -941,6 +971,7 @@ async function hostOnlineRoom() {
       soundMakerName: '',
       createdAt: now,
       updatedAt: now,
+      expiresAt: makeRoomExpiresAt(now),
     });
     batch.set(doc(db, 'rooms', roomCode, 'players', user.uid), {
       uid: user.uid,
@@ -948,6 +979,7 @@ async function hostOnlineRoom() {
       avatarColor: pickAvatarColor(user.uid),
       isHost: true,
       joinedAt: now,
+      expiresAt: makeSubdocExpiresAt(now),
     });
     await batch.commit();
 
@@ -1001,6 +1033,11 @@ async function joinOnlineRoom(rawCode) {
     }
 
     const roomData = roomSnap.data();
+    if (isRoomExpired(roomData)) {
+      showBanner(`Room "${roomCode}" expired after 2 hours of inactivity. Start a new room to play!`);
+      return;
+    }
+
     const alreadyIn = Array.isArray(roomData.playerUids) && roomData.playerUids.includes(user.uid);
     if (!alreadyIn && roomData.status === 'finished') {
       showBanner('That game has already wrapped up. Ask the host to start a new room!');
@@ -1018,6 +1055,7 @@ async function joinOnlineRoom(rawCode) {
       batch.update(roomRef, {
         playerUids: arrayUnion(user.uid),
         updatedAt: now,
+        expiresAt: makeRoomExpiresAt(now),
       });
       batch.set(playerRef, {
         uid: user.uid,
@@ -1025,6 +1063,7 @@ async function joinOnlineRoom(rawCode) {
         avatarColor: pickAvatarColor(user.uid),
         isHost: roomData.hostUid === user.uid,
         joinedAt: now,
+        expiresAt: makeSubdocExpiresAt(now),
       });
       await batch.commit();
     } else {
@@ -1057,6 +1096,15 @@ async function tryAutoRejoinInvitedRoom(roomCode, user) {
     const roomSnap = await getDoc(doc(db, 'rooms', roomCode));
     if (!roomSnap.exists()) return;
     const roomData = roomSnap.data();
+    if (isRoomExpired(roomData)) {
+      state.inviteRoomCode = '';
+      setRoomQueryParam('');
+      applyEntryInviteMode('');
+      showBanner(`Room "${roomCode}" expired after 2 hours of inactivity. Start a new room to play!`, {
+        isError: false,
+      });
+      return;
+    }
     const isHostOrMember =
       roomData.hostUid === user.uid ||
       (Array.isArray(roomData.playerUids) && roomData.playerUids.includes(user.uid));
@@ -1078,12 +1126,21 @@ async function startOrAdvanceRound() {
   const startingRound = state.room.roundNumber || 0;
   const gameNum = state.room.gameNumber || 1;
   const nextRound = startingRound + 1;
+  const finishedRoundDocId = startingRound > 0 ? `g${gameNum}_r${startingRound}` : '';
 
   els.startGameBtn.disabled = true;
   els.nextRoundBtn.disabled = true;
 
   if (nextRound > (state.room.totalRounds || state.selectedRounds)) {
+    const now = Date.now();
     if (state.mode === 'demo') {
+      const activeR = getCurrentRoundDoc();
+      if (activeR) {
+        activeR.audioDataUrl = '';
+        activeR.audioMimeType = '';
+        activeR.audioDurationMs = 0;
+        activeR.updatedAt = now;
+      }
       state.room.status = 'finished';
       els.startGameBtn.disabled = false;
       els.nextRoundBtn.disabled = false;
@@ -1091,10 +1148,21 @@ async function startOrAdvanceRound() {
       return;
     }
     try {
-      await updateDoc(doc(db, 'rooms', state.roomCode), {
+      const batch = writeBatch(db);
+      if (finishedRoundDocId) {
+        batch.update(doc(db, 'rooms', state.roomCode, 'rounds', finishedRoundDocId), {
+          audioDataUrl: '',
+          audioMimeType: '',
+          audioDurationMs: 0,
+          updatedAt: now,
+        });
+      }
+      batch.update(doc(db, 'rooms', state.roomCode), {
         status: 'finished',
-        updatedAt: Date.now(),
+        updatedAt: now,
+        expiresAt: makeRoomExpiresAt(now),
       });
+      await batch.commit();
     } catch (err) {
       if (state.room?.status === startingStatus && (state.room?.roundNumber || 0) === startingRound) {
         try {
@@ -1120,12 +1188,29 @@ async function startOrAdvanceRound() {
         ? 'demo_you'
         : state.players[1].uid
       : orderedUids[(nextRound - 1) % orderedUids.length];
-  const makerObj = state.players.find((p) => p.uid === makerUid);
-  const makerName = makerObj?.nickname || 'Sound Maker';
+  let makerObj = state.players.find((p) => p.uid === makerUid);
+  let makerName = makerObj?.nickname || '';
+  if (!makerName && state.mode === 'online') {
+    try {
+      const pSnap = await getDoc(doc(db, 'rooms', state.roomCode, 'players', makerUid));
+      if (pSnap.exists()) {
+        makerName = pSnap.data().nickname || '';
+      }
+    } catch {
+      // ignore fallback error
+    }
+  }
+  makerName = makerName || 'Sound Maker';
 
   if (state.mode === 'demo') {
+    const prevR = getCurrentRoundDoc();
+    if (prevR) {
+      prevR.audioDataUrl = '';
+      prevR.audioMimeType = '';
+      prevR.audioDurationMs = 0;
+    }
     const syncedUsedCategories = state.rounds
-      .filter((r) => r.gameNumber === gameNum && r.promptCategory)
+      .filter((r) => r.promptCategory)
       .map((r) => r.promptCategory);
     const pack = pickPromptPack([...new Set([...state.usedCategories, ...syncedUsedCategories])]);
     state.usedCategories.push(pack.category);
@@ -1211,11 +1296,22 @@ async function startOrAdvanceRound() {
       soundMakerUid: makerUid,
       soundMakerName: makerName,
       updatedAt: now,
+      expiresAt: makeRoomExpiresAt(now),
     };
     if (startingRound === 0) {
       roomUpdate.totalRounds = totalRounds;
+      await updateDoc(doc(db, 'rooms', state.roomCode), roomUpdate);
+    } else {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'rooms', state.roomCode, 'rounds', finishedRoundDocId), {
+        audioDataUrl: '',
+        audioMimeType: '',
+        audioDurationMs: 0,
+        updatedAt: now,
+      });
+      batch.update(doc(db, 'rooms', state.roomCode), roomUpdate);
+      await batch.commit();
     }
-    await updateDoc(doc(db, 'rooms', state.roomCode), roomUpdate);
   } catch (err) {
     if (state.room?.status === startingStatus && (state.room?.roundNumber || 0) === startingRound) {
       try {
@@ -1273,6 +1369,7 @@ async function ensureMakerRoundInitialized() {
       revealedWord: '',
       createdAt: now,
       updatedAt: now,
+      expiresAt: makeSubdocExpiresAt(now),
     });
     batch.set(doc(db, 'rooms', state.roomCode, 'secrets', roundDocId), {
       gameNumber: gameNum,
@@ -1280,6 +1377,7 @@ async function ensureMakerRoundInitialized() {
       soundMakerUid: room.soundMakerUid,
       targetWord: pack.targetWord,
       createdAt: now,
+      expiresAt: makeSubdocExpiresAt(now),
     });
     await batch.commit();
     state.secretWord = pack.targetWord;
@@ -1361,6 +1459,7 @@ async function submitRecordedSound() {
     batch.update(doc(db, 'rooms', state.roomCode), {
       status: 'guessing',
       updatedAt: now,
+      expiresAt: makeRoomExpiresAt(now),
     });
     await batch.commit();
   } catch (err) {
@@ -1427,6 +1526,7 @@ async function submitGuess(word) {
       roundNumber: roundNum,
       word,
       submittedAt: now,
+      expiresAt: makeSubdocExpiresAt(now),
     });
     state.pendingGuessWord = '';
   } catch (err) {
@@ -1501,6 +1601,7 @@ async function revealCurrentRound() {
     batch.update(doc(db, 'rooms', state.roomCode), {
       status: 'reveal',
       updatedAt: now,
+      expiresAt: makeRoomExpiresAt(now),
     });
     await batch.commit();
   } catch (err) {
@@ -1518,6 +1619,7 @@ async function resetRoomToLobby() {
   clearBanner();
   if (!state.room) return;
   const nextGame = (state.room.gameNumber || 1) + 1;
+  const now = Date.now();
   state.usedCategories = [];
   state.secretWord = '';
 
@@ -1529,7 +1631,7 @@ async function resetRoomToLobby() {
       roundNumber: 0,
       soundMakerUid: '',
       soundMakerName: '',
-      updatedAt: Date.now(),
+      updatedAt: now,
     };
     renderActiveRoom();
     return;
@@ -1542,7 +1644,8 @@ async function resetRoomToLobby() {
       roundNumber: 0,
       soundMakerUid: '',
       soundMakerName: '',
-      updatedAt: Date.now(),
+      updatedAt: now,
+      expiresAt: makeRoomExpiresAt(now),
     });
   } catch (err) {
     try {

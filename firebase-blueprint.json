@@ -2,7 +2,7 @@
   "entities": {
     "SoundOffRoom": {
       "title": "SoundOff Room",
-      "description": "Minimal coordination and lobby metadata for a SoundOff game session (no voice media or secret prompts).",
+      "description": "Minimal coordination and lobby metadata for a SoundOff game session with 2-hour inactivity TTL.",
       "type": "object",
       "properties": {
         "roomCode": {
@@ -54,6 +54,10 @@
         "updatedAt": {
           "type": "integer",
           "description": "Epoch timestamp in milliseconds of last room update"
+        },
+        "expiresAt": {
+          "type": "string",
+          "description": "Firestore Timestamp set to 2 hours after last activity for inactivity expiry and native Firestore TTL cleanup"
         }
       },
       "required": [
@@ -67,12 +71,13 @@
         "soundMakerUid",
         "soundMakerName",
         "createdAt",
-        "updatedAt"
+        "updatedAt",
+        "expiresAt"
       ]
     },
     "SoundOffPlayer": {
       "title": "SoundOff Player",
-      "description": "A player's profile inside a SoundOff room. Scores are derived deterministically from verified rounds and immutable guesses.",
+      "description": "A player's profile inside a SoundOff room with TTL cleanup.",
       "type": "object",
       "properties": {
         "uid": {
@@ -98,13 +103,17 @@
         "joinedAt": {
           "type": "integer",
           "description": "Epoch timestamp in milliseconds when player joined"
+        },
+        "expiresAt": {
+          "type": "string",
+          "description": "Firestore Timestamp for automatic TTL cleanup"
         }
       },
-      "required": ["uid", "nickname", "avatarColor", "isHost", "joinedAt"]
+      "required": ["uid", "nickname", "avatarColor", "isHost", "joinedAt", "expiresAt"]
     },
     "SoundOffRound": {
       "title": "SoundOff Round",
-      "description": "Member-only round state holding the 5 prompt words, recorded voice audio clip, and rules-verified revealed word.",
+      "description": "Member-only round state holding 5 prompt words, temporary voice audio clip (wiped automatically once the round completes), and rules-verified revealed word.",
       "type": "object",
       "properties": {
         "gameNumber": {
@@ -136,17 +145,17 @@
         },
         "audioDataUrl": {
           "type": "string",
-          "description": "Short base64-encoded voice clip recorded by the Sound Maker (up to 4s)",
+          "description": "Temporary base64 voice clip cleared back to empty string once the round completes",
           "maxLength": 450000
         },
         "audioMimeType": {
           "type": "string",
-          "description": "MIME type of the recorded audio clip",
+          "description": "MIME type of the temporary voice clip (cleared once the round completes)",
           "maxLength": 64
         },
         "audioDurationMs": {
           "type": "integer",
-          "description": "Clip duration in milliseconds (0..5000)"
+          "description": "Clip duration in milliseconds (0..5000, reset to 0 once the round completes)"
         },
         "revealedWord": {
           "type": "string",
@@ -160,6 +169,10 @@
         "updatedAt": {
           "type": "integer",
           "description": "Epoch timestamp in milliseconds"
+        },
+        "expiresAt": {
+          "type": "string",
+          "description": "Firestore Timestamp for automatic TTL cleanup"
         }
       },
       "required": [
@@ -174,12 +187,13 @@
         "audioDurationMs",
         "revealedWord",
         "createdAt",
-        "updatedAt"
+        "updatedAt",
+        "expiresAt"
       ]
     },
     "SoundOffSecret": {
       "title": "SoundOff Round Secret",
-      "description": "Immutable secret target word for a round, readable only by the active Sound Maker and Host.",
+      "description": "Immutable secret target word for a round, readable only by the active Sound Maker (and Host after locking in their guess).",
       "type": "object",
       "properties": {
         "gameNumber": {
@@ -203,9 +217,13 @@
         "createdAt": {
           "type": "integer",
           "description": "Epoch timestamp in milliseconds"
+        },
+        "expiresAt": {
+          "type": "string",
+          "description": "Firestore Timestamp for automatic TTL cleanup"
         }
       },
-      "required": ["gameNumber", "roundNumber", "soundMakerUid", "targetWord", "createdAt"]
+      "required": ["gameNumber", "roundNumber", "soundMakerUid", "targetWord", "createdAt", "expiresAt"]
     },
     "SoundOffGuess": {
       "title": "SoundOff Guess",
@@ -238,23 +256,27 @@
         "submittedAt": {
           "type": "integer",
           "description": "Epoch timestamp in milliseconds"
+        },
+        "expiresAt": {
+          "type": "string",
+          "description": "Firestore Timestamp for automatic TTL cleanup"
         }
       },
-      "required": ["uid", "nickname", "gameNumber", "roundNumber", "word", "submittedAt"]
+      "required": ["uid", "nickname", "gameNumber", "roundNumber", "word", "submittedAt", "expiresAt"]
     }
   },
   "firestore": {
     "/rooms/{roomCode}": {
       "schema": "SoundOffRoom",
-      "description": "Minimal room lobby/state metadata keyed by 4-letter uppercase roomCode"
+      "description": "Minimal room lobby/state metadata keyed by 4-letter uppercase roomCode (2-hour inactivity TTL)"
     },
     "/rooms/{roomCode}/players/{playerUid}": {
       "schema": "SoundOffPlayer",
-      "description": "Member-gated player profiles within a SoundOff room"
+      "description": "Member-gated player profiles within a SoundOff room (TTL-cleaned)"
     },
     "/rooms/{roomCode}/rounds/{roundId}": {
       "schema": "SoundOffRound",
-      "description": "Member-gated round prompts, voice clips, and verified reveals keyed as g{gameNumber}_r{roundNumber}"
+      "description": "Member-gated round prompts, temporary voice clips (wiped on round end), and verified reveals"
     },
     "/rooms/{roomCode}/secrets/{roundId}": {
       "schema": "SoundOffSecret",
