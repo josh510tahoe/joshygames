@@ -20,12 +20,12 @@ import {
   Timestamp,
   updateDoc,
   writeBatch,
-} from '/firebase-config.js?v=10';
+} from '/firebase-config.js?v=11';
 import {
   generateRoomCode,
   pickAvatarColor,
   pickPromptPack,
-} from '/games/soundoff/prompts.js?v=10';
+} from '/games/soundoff/prompts.js?v=11';
 
 normalizeLocalhostOrigin();
 

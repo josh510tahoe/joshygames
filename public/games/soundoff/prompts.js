@@ -167,6 +167,158 @@ export const PROMPT_PACKS = [
     category: 'Movie Theater',
     words: ['Slurping Empty Cup', 'Crinkling Candy Wrapper', 'Dramatic Dun-Dun-Dun', 'Slow Clap', 'Crowd Cheering'],
   },
+  {
+    category: 'Opera & Vocals',
+    words: ['Soprano High Note Shattering Glass', 'Deep Bass Throat Singing', 'Alpine Yodel Echo', 'Gregorian Chant Swell', 'Beatbox Whistle Harmony'],
+  },
+  {
+    category: 'Sirens & Alarms',
+    words: ['European Two-Tone Siren', 'Rising Air Raid Wail', 'Submarine Dive Klaxon', 'Car Alarm Cycling Patterns', 'Tornado Warning Drone'],
+  },
+  {
+    category: 'Cartoon Physics',
+    words: ['Falling Off Cliff Whistle', 'Slide Whistle Up and Down', 'Springy Boing Wobble', 'Dizzy Spinning Birds', 'Deflating Balloon Sputter'],
+  },
+  {
+    category: 'Engine Trouble',
+    words: ['Stalling Engine Chugging Out', 'Turbocharger High-Pitched Whine', 'Shifting Gears Up to Redline', 'Flat Tire Flapping Slowly', 'Diesel Truck Jake Brake'],
+  },
+  {
+    category: 'Songbirds & Calls',
+    words: ['Loon Haunting Lake Call', 'Peacock Screaming Far Away', 'Cuckoo Clock Chime', 'Whippoorwill Night Song', 'Flock of Geese Flying Over'],
+  },
+  {
+    category: 'Deep Sea & Whales',
+    words: ['Humpback Whale Song', 'Dolphin Clicking and Squealing', 'Orca Pod Underwater Call', 'Deep Sea Submersible Creak', 'Scuba Regulator Breathing'],
+  },
+  {
+    category: 'Retro Tech & Modems',
+    words: ['Fax Machine Handshake Screech', 'Old Radio Tuning Static', 'Cassette Tape Fast-Forward', 'Vinyl Record Slowing Down', 'Dot-Matrix Printer Singing'],
+  },
+  {
+    category: 'World Instruments',
+    words: ['Didgeridoo Low Drone', 'Scottish Bagpipes Warming Up', 'Sitar Bending Notes', 'Steel Drum Island Riff', 'Pan Flute Mountain Melody'],
+  },
+  {
+    category: 'Brass & Woodwinds',
+    words: ['Jazz Saxophone Blues Riff', 'Clarinet Squeak Mid-Solo', 'Bugle Reveille Wake-Up', 'Slide Trombone Glissando', 'Kazoo Marching Band'],
+  },
+  {
+    category: 'Strings & Synths',
+    words: ['Theremin Spooky Vibrato', 'Cello Dramatic Bow Swell', 'Banjo Fast Picking', '80s Synth Arpeggio', 'Tuning a Guitar String Up'],
+  },
+  {
+    category: 'Monster & Kaiju',
+    words: ['Godzilla Metallic Screech', 'Giant Footsteps Shaking Ground', 'Gargoyle Wing Beats', 'Swamp Creature Gurgling', 'Hydra Three-Headed Growl'],
+  },
+  {
+    category: 'Fantasy Spells',
+    words: ['Charging Energy Beam Rising', 'Ice Spell Freezing Crystal', 'Portal Opening Low Hum', 'Fairy Dust Shimmering Chimes', 'Potion Cauldron Bubbling Over'],
+  },
+  {
+    category: 'Alien Languages',
+    words: ['Martian Warbling Ray Gun', 'Insectoid Clicking Speech', 'Robotic Vocoder Monologue', 'Telepathic Mind Hum', 'Spaceship Tractor Beam'],
+  },
+  {
+    category: 'Circus Big Top',
+    words: ['Trapeze Drumroll and Gasp', 'Clown Bike Horn Melody', 'Calliope Steam Organ', 'Tightrope Wobble and Cheer', 'Lion Tamer Whip and Roar'],
+  },
+  {
+    category: 'Spy Thriller',
+    words: ['Laser Tripwire Hum', 'Safe Dial Clicking Slowly', 'Silenced Spy Chase Music', 'Helicopter Blades Approaching', 'Self-Destruct Countdown Beeps'],
+  },
+  {
+    category: 'Video Game Boss',
+    words: ['Boss Health Bar Filling Up', 'Level-Up Victory Fanfare', 'Shield Energy Recharging', '8-Bit Warp Pipe Tunnel', 'Final Boss Evil Theme'],
+  },
+  {
+    category: 'Stadium & Fanfare',
+    words: ['Baseball Organ Charge Riff', 'Vuvuzela Stadium Drone', 'Crowd Doing the Wave', 'Goal Horn and Buzzer', 'Marching Band Cadence'],
+  },
+  {
+    category: 'Train & Rail',
+    words: ['Steam Locomotive Chugging Fast', 'Railroad Crossing Bell Ding-Ding', 'Bullet Train Doppler Whoosh', 'Freight Train Distant Horn', 'Subway Accelerating Whine'],
+  },
+  {
+    category: 'Rainforest Chorus',
+    words: ['Howler Monkey Echoing', 'Tree Frog Rapid Chirping', 'Toucan Croaking Call', 'Tropical Downpour Building Up', 'Gibbon Whooping Duet'],
+  },
+  {
+    category: 'Comedic Fails',
+    words: ['Sad Wah-Wah-Wah-Waaah', 'Slipping Down Long Stairs', 'Belly Flop and Groan', 'Mic Feedback High Screech', 'Voice Cracking Mid-Sentence'],
+  },
+  {
+    category: 'Drama & Suspense',
+    words: ['Horror Violin Psycho Stab', 'Heartbeat Speeding Up Fast', 'Slow Door Creak Then Slam', 'Thunder Rolling Into Distance', 'Suspenseful Bass Swell'],
+  },
+  {
+    category: 'DJ & Dance Floor',
+    words: ['EDM Riser Snare Build-Up', 'Airhorn Reggae Triple Blast', 'Scratching Vinyl Back and Forth', 'Sub-Bass Wobble Dubstep', 'Laser Synth Crowd Hype'],
+  },
+  {
+    category: 'Robot Malfunction',
+    words: ['Robot Glitching Same Syllable', 'Battery Dying Slow Pitch Drop', 'Servo Motors Whirring Fast', 'Short-Circuit Electric Arc', 'System Reboot Startup Chime'],
+  },
+  {
+    category: 'Haunted Organ',
+    words: ['Pipe Organ Phantom Chords', 'Eerie Music Box Winding Down', 'Wind Whistling Through Attic', 'Church Bell Tolling Slowly', 'Poltergeist Whispering Choir'],
+  },
+  {
+    category: 'Aviation & Flight',
+    words: ['Jet Engine Spooling Up', 'Propeller Plane Sputtering', 'Fighter Jet Overhead Roar', 'Cabin Seatbelt Chime Ding-Dong', 'Hot Air Balloon Burner Blast'],
+  },
+  {
+    category: 'Roller Coaster Ride',
+    words: ['Chain Lift Clacking Upward', 'First Drop Screaming Dive', 'Corkscrew Track Whoosh', 'Magnetic Brakes Hissing Stop', 'Water Flume Splashdown'],
+  },
+  {
+    category: 'Kitchen Symphony',
+    words: ['Tea Kettle Rising Whistle', 'Champagne Pouring Fizz', 'Garbage Disposal Grinding', 'Blender Switching Speeds', 'Pressure Cooker Steam Hiss'],
+  },
+  {
+    category: 'Percussion & Rhythm',
+    words: ['Taiko Drum Rolling Thunder', 'Bongo Fast Syncopated Beat', 'Tap Dancer Rapid Shuffle', 'Cowbell Rock Groove', 'Marimba Climbing Scale'],
+  },
+  {
+    category: 'Wild Weather',
+    words: ['Tornado Freight-Train Roar', 'Hailstones Pounding Tin Roof', 'Gusty Wind Whistling High', 'Lightning Crack and Rumble', 'Avalanche Snow Cascading'],
+  },
+  {
+    category: 'Carnival & Arcade',
+    words: ['Slot Machine Jackpot Cascade', 'Claw Machine Whirring Down', 'Prize Wheel Clicking to Stop', 'Skee-Ball Rolling and Ringing', 'Whack-a-Mole Frantic Bonks'],
+  },
+  {
+    category: 'Barbershop & Vocal',
+    words: ['Barbershop Quartet Chord', 'Gargling Water Melody', 'Whistling a Catcall Swoop', 'Snoring Inhale and Whistle Out', 'Singing in the Shower Echo'],
+  },
+  {
+    category: 'Farm & Ranch',
+    words: ['Donkey Hee-Haw Braying', 'Turkey Gobble Chorus', 'Coyote Yipping Pack', 'Barn Owl Screech', 'Goat Screaming Like a Human'],
+  },
+  {
+    category: 'Martial Arts & Anime',
+    words: ['Powering Up Aura Scream', 'Rapid-Fire Punch Flurry', 'Katana Unsheathing Shing', 'Teleport Flash Vanishing', 'Gong Ending the Match'],
+  },
+  {
+    category: 'Water & Boats',
+    words: ['Speedboat Skipping Over Waves', 'Harbor Buoy Bell Clanging', 'Whirlpool Draining Gurgle', 'Rowing Oars Rhythmic Dip', 'Submarine Ping Echoing'],
+  },
+  {
+    category: 'Workshop & Forge',
+    words: ['Blacksmith Hammering Anvil', 'Hot Iron Quenching in Water', 'Circular Saw Cutting Wood', 'Lathe Spinning High Pitch', 'Bellows Pumping Forge Fire'],
+  },
+  {
+    category: 'Holiday & Celebration',
+    words: ['Firework Whistle Then Boom', 'Party Kazoo Unrolling', 'Sleigh Bells Galloping', 'New Year Countdown Horn', 'Champagne Bottle Pop and Pour'],
+  },
+  {
+    category: 'Body & Voice Tricks',
+    words: ['Cheek Pop Water Drop', 'Tongue Roll Motor Engine', 'Falsetto Ghostly Theremin', 'Beatbox Bass and Hi-Hat', 'Inhaling Helium Squeaky Laugh'],
+  },
+  {
+    category: 'Western Showdown',
+    words: ['Good-Bad-Ugly Whistle Theme', 'Tumbleweed Desert Wind', 'Stagecoach Horses and Wheels', 'Rattlesnake Warning Shake', 'Old Piano Saloon Ragtime'],
+  },
 ];
 
 export const AVATAR_COLORS = [
@@ -182,7 +334,7 @@ export const AVATAR_COLORS = [
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const RECENT_CATEGORIES_KEY = 'soundoff_recent_categories_v1';
-const MAX_RECENT_CATEGORIES = 16;
+const MAX_RECENT_CATEGORIES = 32;
 
 function cryptoRandomInt(maxExclusive) {
   if (maxExclusive <= 1) return 0;
