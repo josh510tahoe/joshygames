@@ -1,323 +1,603 @@
 export const PROMPT_PACKS = [
   {
-    category: 'Animals',
-    words: ['Angry Goose', 'Purring Cat', 'Snoring Dog', 'Rooster at Dawn', 'Bullfrog'],
-  },
-  {
-    category: 'Kitchen Chaos',
-    words: ['Microwave Beep', 'Sizzling Bacon', 'Blender on High', 'Popcorn Popping', 'Crunching Chips'],
-  },
-  {
-    category: 'Vehicles & Machines',
-    words: ['Chainsaw', 'Race Car Passing', 'Old Car Won’t Start', 'Helicopter', 'Subway Brakes'],
-  },
-  {
-    category: 'Sci-Fi & Cartoon',
-    words: ['Laser Blaster', 'Lightsaber Hum', 'Cartoon Slip', 'UFO Hovering', 'Robot Powering Down'],
-  },
-  {
-    category: 'Everyday Sounds',
-    words: ['Velcro Rip', 'Zipper', 'Squeaky Door', 'Knock on Wood', 'Bubble Wrap'],
-  },
-  {
-    category: 'Nature & Weather',
-    words: ['Thunderclap', 'Howling Wind', 'Crickets at Night', 'Ocean Wave', 'Crackling Campfire'],
-  },
-  {
-    category: 'Party & Sports',
-    words: ['Champagne Cork', 'Air Horn', 'Basketball Swish', 'Referee Whistle', 'Bowling Strike'],
-  },
-  {
-    category: 'Wild Animals',
-    words: ['T-Rex Roar', 'Elephant Trumpet', 'Monkey Chatter', 'Rattlesnake', 'Owl Hoot'],
-  },
-  {
-    category: 'Spooky Night',
-    words: ['Ghost Wail', 'Evil Laugh', 'Wolf Howl', 'Creaking Floor', 'Witch Cackle'],
-  },
-  {
-    category: 'Music & Beatbox',
-    words: ['Record Scratch', 'Drumroll', 'Trombone Fail', 'Guitar Solo', 'Bass Drop'],
-  },
-  {
-    category: 'Morning Routine',
-    words: ['Alarm Clock', 'Brushing Teeth', 'Yawning Loudly', 'Coffee Pouring', 'Toaster Pop'],
-  },
-  {
-    category: 'Office & Tech',
-    words: ['Dial-Up Modem', 'Keyboard Mash', 'Printer Jam', 'Phone Vibrating', 'Camera Shutter'],
-  },
-  {
-    category: 'Barnyard',
-    words: ['Mooing Cow', 'Oinking Pig', 'Galloping Horse', 'Baaing Sheep', 'Clucking Chicken'],
-  },
-  {
-    category: 'Action Movie',
-    words: ['Explosion', 'Kung Fu Whoosh', 'Siren Wail', 'Tire Screech', 'Sword Clash'],
-  },
-  {
-    category: 'Water & Pool',
-    words: ['Cannonball Splash', 'Blowing Bubbles', 'Dripping Faucet', 'Flushing Toilet', 'Slurping Straw'],
-  },
-  {
-    category: 'Bugs & Tiny Things',
-    words: ['Buzzing Mosquito', 'Bumblebee', 'Cicada Swarm', 'Fly Swat', 'Frog Catching Fly'],
-  },
-  {
-    category: 'Human Reactions',
-    words: ['Sneeze', 'Hiccup', 'Gasp', 'Chattering Teeth', 'Clearing Throat'],
-  },
-  {
-    category: 'Arcade Classics',
-    words: ['Coin Pickup', 'Jump Boing', 'Game Over', 'Power-Up Chime', 'Pinball Bumper'],
-  },
-  {
-    category: 'Construction Site',
-    words: ['Jackhammer', 'Hammering Nail', 'Hand Saw', 'Backing-Up Beep', 'Power Drill'],
-  },
-  {
-    category: 'At the Doctor',
-    words: ['Heartbeat Monitor', 'Deep Cough', 'Dentist Drill', 'Snapping Glove', 'Blowing Nose'],
-  },
-  {
-    category: 'Camping Trip',
-    words: ['Tent Zipper', 'Bear Growl', 'Striking a Match', 'Crunching Leaves', 'Woodpecker'],
-  },
-  {
-    category: 'Medieval Battle',
-    words: ['Arrow Whoosh', 'Drawbridge Chain', 'War Horn', 'Fire-Breathing Dragon', 'Catapult Launch'],
-  },
-  {
-    category: 'Space Mission',
-    words: ['Rocket Liftoff', 'Radio Static', 'Airlock Hiss', 'Alien Chatter', 'Sonar Ping'],
-  },
-  {
-    category: 'Gym & Workout',
-    words: ['Heavy Grunt', 'Jump Rope Whip', 'Treadmill Hum', 'Boxing Bell', 'Punching Bag Thud'],
-  },
-  {
-    category: 'Jungle Adventure',
-    words: ['Lion Roar', 'Parrot Squawk', 'Waterfall Rush', 'Hippo Grunt', 'Vine Swing'],
-  },
-  {
-    category: 'Theme Park',
-    words: ['Roller Coaster Climb', 'Bumper Car Crash', 'Carnival Barking', 'Carousel Music', 'Popping Balloon'],
-  },
-  {
-    category: 'Winter & Snow',
-    words: ['Ice Skates Scraping', 'Snowball Splat', 'Shivering Cold', 'Blizzard Gust', 'Cracking Ice'],
-  },
-  {
-    category: 'Baby & Toddler',
-    words: ['Baby Giggle', 'Baby Crying', 'Rattle Shake', 'Blowing Raspberries', 'Toy Squeaker'],
-  },
-  {
-    category: 'Restaurant & Cafe',
-    words: ['Espresso Steamer', 'Soda Can Opening', 'Clinking Glasses', 'Sizzling Fajitas', 'Order Bell Ding'],
-  },
-  {
-    category: 'Garage & Tools',
-    words: ['Leaf Blower', 'Lawnmower Pull', 'Air Compressor', 'Spray Paint Can', 'Duct Tape Rip'],
-  },
-  {
-    category: 'Pirate Ship',
-    words: ['Cannon Blast', 'Creaking Mast', 'Seagull Cry', 'Parrot Ahoy', 'Splash of Anchor'],
-  },
-  {
-    category: 'Superhero Fight',
-    words: ['Sonic Boom', 'Web Shooter', 'Force Field Buzz', 'Teleport Zap', 'Thunder Hammer'],
-  },
-  {
-    category: 'School Day',
-    words: ['Chalkboard Screech', 'School Bell', 'Pencil Sharpener', 'Whispering Secret', 'Shushing Librarian'],
-  },
-  {
-    category: 'Orchestra Pit',
-    words: ['Violin Screech', 'Cymbal Crash', 'Tuba Oompah', 'Harp Glissando', 'Triangle Ding'],
-  },
-  {
-    category: 'Dog Park',
-    words: ['Excited Barking', 'Dog Panting', 'Squeaky Tennis Ball', 'Puppy Whimper', 'Wet Dog Shake'],
-  },
-  {
-    category: 'Haunted House',
-    words: ['Rattling Chains', 'Bats Flapping', 'Coffin Lid Creak', 'Grandfather Clock', 'Mysterious Footsteps'],
-  },
-  {
-    category: 'Beach Day',
-    words: ['Flip-Flops Slapping', 'Seagull Stealing Fries', 'Surfer Wipeout', 'Sunscreen Squirt', 'Boat Foghorn'],
-  },
-  {
-    category: 'Cooking Show',
-    words: ['Fast Chopping', 'Boiling Soup', 'Whisking Eggs', 'Cracking Eggshell', 'Chef’s Kiss'],
-  },
-  {
-    category: 'Wild West',
-    words: ['Spurs Jingling', 'Whip Crack', 'Saloon Doors', 'Train Whistle', 'Ricochet Bullet'],
-  },
-  {
-    category: 'Street Traffic',
-    words: ['Car Horn Honk', 'Motorcycle Rev', 'Bus Air Brakes', 'Crosswalk Chirp', 'Bicycle Bell'],
-  },
-  {
-    category: 'Board Game Night',
-    words: ['Rolling Dice', 'Shuffling Cards', 'Buzzer Wrong Answer', 'Timer Ticking', 'Flipping a Coin'],
-  },
-  {
-    category: 'Movie Theater',
-    words: ['Slurping Empty Cup', 'Crinkling Candy Wrapper', 'Dramatic Dun-Dun-Dun', 'Slow Clap', 'Crowd Cheering'],
-  },
-  {
-    category: 'Opera & Vocals',
-    words: ['Soprano High Note Shattering Glass', 'Deep Bass Throat Singing', 'Alpine Yodel Echo', 'Gregorian Chant Swell', 'Beatbox Whistle Harmony'],
-  },
-  {
-    category: 'Sirens & Alarms',
-    words: ['European Two-Tone Siren', 'Rising Air Raid Wail', 'Submarine Dive Klaxon', 'Car Alarm Cycling Patterns', 'Tornado Warning Drone'],
-  },
-  {
-    category: 'Cartoon Physics',
-    words: ['Falling Off Cliff Whistle', 'Slide Whistle Up and Down', 'Springy Boing Wobble', 'Dizzy Spinning Birds', 'Deflating Balloon Sputter'],
-  },
-  {
-    category: 'Engine Trouble',
-    words: ['Stalling Engine Chugging Out', 'Turbocharger High-Pitched Whine', 'Shifting Gears Up to Redline', 'Flat Tire Flapping Slowly', 'Diesel Truck Jake Brake'],
-  },
-  {
-    category: 'Songbirds & Calls',
-    words: ['Loon Haunting Lake Call', 'Peacock Screaming Far Away', 'Cuckoo Clock Chime', 'Whippoorwill Night Song', 'Flock of Geese Flying Over'],
-  },
-  {
-    category: 'Deep Sea & Whales',
-    words: ['Humpback Whale Song', 'Dolphin Clicking and Squealing', 'Orca Pod Underwater Call', 'Deep Sea Submersible Creak', 'Scuba Regulator Breathing'],
-  },
-  {
-    category: 'Retro Tech & Modems',
-    words: ['Fax Machine Handshake Screech', 'Old Radio Tuning Static', 'Cassette Tape Fast-Forward', 'Vinyl Record Slowing Down', 'Dot-Matrix Printer Singing'],
-  },
-  {
-    category: 'World Instruments',
-    words: ['Didgeridoo Low Drone', 'Scottish Bagpipes Warming Up', 'Sitar Bending Notes', 'Steel Drum Island Riff', 'Pan Flute Mountain Melody'],
-  },
-  {
-    category: 'Brass & Woodwinds',
-    words: ['Jazz Saxophone Blues Riff', 'Clarinet Squeak Mid-Solo', 'Bugle Reveille Wake-Up', 'Slide Trombone Glissando', 'Kazoo Marching Band'],
-  },
-  {
-    category: 'Strings & Synths',
-    words: ['Theremin Spooky Vibrato', 'Cello Dramatic Bow Swell', 'Banjo Fast Picking', '80s Synth Arpeggio', 'Tuning a Guitar String Up'],
-  },
-  {
-    category: 'Monster & Kaiju',
-    words: ['Godzilla Metallic Screech', 'Giant Footsteps Shaking Ground', 'Gargoyle Wing Beats', 'Swamp Creature Gurgling', 'Hydra Three-Headed Growl'],
-  },
-  {
-    category: 'Fantasy Spells',
-    words: ['Charging Energy Beam Rising', 'Ice Spell Freezing Crystal', 'Portal Opening Low Hum', 'Fairy Dust Shimmering Chimes', 'Potion Cauldron Bubbling Over'],
-  },
-  {
-    category: 'Alien Languages',
-    words: ['Martian Warbling Ray Gun', 'Insectoid Clicking Speech', 'Robotic Vocoder Monologue', 'Telepathic Mind Hum', 'Spaceship Tractor Beam'],
-  },
-  {
-    category: 'Circus Big Top',
-    words: ['Trapeze Drumroll and Gasp', 'Clown Bike Horn Melody', 'Calliope Steam Organ', 'Tightrope Wobble and Cheer', 'Lion Tamer Whip and Roar'],
-  },
-  {
-    category: 'Spy Thriller',
-    words: ['Laser Tripwire Hum', 'Safe Dial Clicking Slowly', 'Silenced Spy Chase Music', 'Helicopter Blades Approaching', 'Self-Destruct Countdown Beeps'],
-  },
-  {
-    category: 'Video Game Boss',
-    words: ['Boss Health Bar Filling Up', 'Level-Up Victory Fanfare', 'Shield Energy Recharging', '8-Bit Warp Pipe Tunnel', 'Final Boss Evil Theme'],
-  },
-  {
-    category: 'Stadium & Fanfare',
-    words: ['Baseball Organ Charge Riff', 'Vuvuzela Stadium Drone', 'Crowd Doing the Wave', 'Goal Horn and Buzzer', 'Marching Band Cadence'],
-  },
-  {
-    category: 'Train & Rail',
-    words: ['Steam Locomotive Chugging Fast', 'Railroad Crossing Bell Ding-Ding', 'Bullet Train Doppler Whoosh', 'Freight Train Distant Horn', 'Subway Accelerating Whine'],
-  },
-  {
-    category: 'Rainforest Chorus',
-    words: ['Howler Monkey Echoing', 'Tree Frog Rapid Chirping', 'Toucan Croaking Call', 'Tropical Downpour Building Up', 'Gibbon Whooping Duet'],
-  },
-  {
-    category: 'Comedic Fails',
-    words: ['Sad Wah-Wah-Wah-Waaah', 'Slipping Down Long Stairs', 'Belly Flop and Groan', 'Mic Feedback High Screech', 'Voice Cracking Mid-Sentence'],
-  },
-  {
-    category: 'Drama & Suspense',
-    words: ['Horror Violin Psycho Stab', 'Heartbeat Speeding Up Fast', 'Slow Door Creak Then Slam', 'Thunder Rolling Into Distance', 'Suspenseful Bass Swell'],
-  },
-  {
-    category: 'DJ & Dance Floor',
-    words: ['EDM Riser Snare Build-Up', 'Airhorn Reggae Triple Blast', 'Scratching Vinyl Back and Forth', 'Sub-Bass Wobble Dubstep', 'Laser Synth Crowd Hype'],
-  },
-  {
-    category: 'Robot Malfunction',
-    words: ['Robot Glitching Same Syllable', 'Battery Dying Slow Pitch Drop', 'Servo Motors Whirring Fast', 'Short-Circuit Electric Arc', 'System Reboot Startup Chime'],
-  },
-  {
-    category: 'Haunted Organ',
-    words: ['Pipe Organ Phantom Chords', 'Eerie Music Box Winding Down', 'Wind Whistling Through Attic', 'Church Bell Tolling Slowly', 'Poltergeist Whispering Choir'],
-  },
-  {
-    category: 'Aviation & Flight',
-    words: ['Jet Engine Spooling Up', 'Propeller Plane Sputtering', 'Fighter Jet Overhead Roar', 'Cabin Seatbelt Chime Ding-Dong', 'Hot Air Balloon Burner Blast'],
-  },
-  {
-    category: 'Roller Coaster Ride',
-    words: ['Chain Lift Clacking Upward', 'First Drop Screaming Dive', 'Corkscrew Track Whoosh', 'Magnetic Brakes Hissing Stop', 'Water Flume Splashdown'],
-  },
-  {
-    category: 'Kitchen Symphony',
-    words: ['Tea Kettle Rising Whistle', 'Champagne Pouring Fizz', 'Garbage Disposal Grinding', 'Blender Switching Speeds', 'Pressure Cooker Steam Hiss'],
-  },
-  {
-    category: 'Percussion & Rhythm',
-    words: ['Taiko Drum Rolling Thunder', 'Bongo Fast Syncopated Beat', 'Tap Dancer Rapid Shuffle', 'Cowbell Rock Groove', 'Marimba Climbing Scale'],
-  },
-  {
-    category: 'Wild Weather',
-    words: ['Tornado Freight-Train Roar', 'Hailstones Pounding Tin Roof', 'Gusty Wind Whistling High', 'Lightning Crack and Rumble', 'Avalanche Snow Cascading'],
-  },
-  {
-    category: 'Carnival & Arcade',
-    words: ['Slot Machine Jackpot Cascade', 'Claw Machine Whirring Down', 'Prize Wheel Clicking to Stop', 'Skee-Ball Rolling and Ringing', 'Whack-a-Mole Frantic Bonks'],
-  },
-  {
-    category: 'Barbershop & Vocal',
-    words: ['Barbershop Quartet Chord', 'Gargling Water Melody', 'Whistling a Catcall Swoop', 'Snoring Inhale and Whistle Out', 'Singing in the Shower Echo'],
-  },
-  {
-    category: 'Farm & Ranch',
-    words: ['Donkey Hee-Haw Braying', 'Turkey Gobble Chorus', 'Coyote Yipping Pack', 'Barn Owl Screech', 'Goat Screaming Like a Human'],
-  },
-  {
-    category: 'Martial Arts & Anime',
-    words: ['Powering Up Aura Scream', 'Rapid-Fire Punch Flurry', 'Katana Unsheathing Shing', 'Teleport Flash Vanishing', 'Gong Ending the Match'],
-  },
-  {
-    category: 'Water & Boats',
-    words: ['Speedboat Skipping Over Waves', 'Harbor Buoy Bell Clanging', 'Whirlpool Draining Gurgle', 'Rowing Oars Rhythmic Dip', 'Submarine Ping Echoing'],
-  },
-  {
-    category: 'Workshop & Forge',
-    words: ['Blacksmith Hammering Anvil', 'Hot Iron Quenching in Water', 'Circular Saw Cutting Wood', 'Lathe Spinning High Pitch', 'Bellows Pumping Forge Fire'],
-  },
-  {
-    category: 'Holiday & Celebration',
-    words: ['Firework Whistle Then Boom', 'Party Kazoo Unrolling', 'Sleigh Bells Galloping', 'New Year Countdown Horn', 'Champagne Bottle Pop and Pour'],
-  },
-  {
-    category: 'Body & Voice Tricks',
-    words: ['Cheek Pop Water Drop', 'Tongue Roll Motor Engine', 'Falsetto Ghostly Theremin', 'Beatbox Bass and Hi-Hat', 'Inhaling Helium Squeaky Laugh'],
-  },
-  {
-    category: 'Western Showdown',
-    words: ['Good-Bad-Ugly Whistle Theme', 'Tumbleweed Desert Wind', 'Stagecoach Horses and Wheels', 'Rattlesnake Warning Shake', 'Old Piano Saloon Ragtime'],
+    category: 'Instant Regret',
+    words: [
+      'Stepping on a Lego in the Dark',
+      'Eating Soup That’s Way Too Hot',
+      'Drinking Spoiled Milk by Mistake',
+      'Brain Freeze From a Slushie',
+      'Stubbing Your Pinky Toe',
+    ],
+  },
+  {
+    category: 'Awkward Silence Breakers',
+    words: [
+      'Sneezing Loudly in a Quiet Library',
+      'Stomach Growling on a First Date',
+      'Holding In a Laugh at a Funeral',
+      'Squeaky Chair That Sounds Like a Fart',
+      'Dropping a Metal Bottle in Class',
+    ],
+  },
+  {
+    category: '3 AM Pet Chaos',
+    words: [
+      'Cat Hacking Up a Hairball at 3 AM',
+      'Chihuahua Fighting a Vacuum Cleaner',
+      'Dog Realizing It’s Going to the Vet',
+      'Parrot Imitating a Car Alarm',
+      'Hamster Sprinting on a Squeaky Wheel',
+    ],
+  },
+  {
+    category: 'Unhinged Animals',
+    words: [
+      'Squirrel on a Triple Espresso',
+      'Pigeon Mugged for a French Fry',
+      'Goat Screaming Like a Grown Man',
+      'Angry Goose Chasing a Toddler',
+      'Raccoon Caught in a Trash Can',
+    ],
+  },
+  {
+    category: 'Dramatic Human Struggles',
+    words: [
+      'Opening a Stuck Pickle Jar',
+      'Swallowing a Horse-Sized Pill',
+      'Walking Into a Freezing Cold Pool',
+      'Backing Into a Trash Can Slowly',
+      'Pulling Off a Band-Aid Too Slowly',
+    ],
+  },
+  {
+    category: 'Bathroom Horrors',
+    words: [
+      'Clogging the Toilet at a Friend’s House',
+      'Shower Suddenly Turning Ice Cold',
+      'Automatic Hand Dryer Way Too Loud',
+      'Stepping on a Wet Bathroom Mat in Socks',
+      'Brushing Teeth With Mint That Burns',
+    ],
+  },
+  {
+    category: 'Movie Monsters Off-Duty',
+    words: [
+      'T-Rex Trying to Do Push-Ups',
+      'Vampire Burning Tongue on Garlic Bread',
+      'Zombie Stepping on a Thumbtack',
+      'Frankenstein Stubbing His Toe',
+      'Werewolf Getting a Haircut',
+    ],
+  },
+  {
+    category: 'Sci-Fi Gone Wrong',
+    words: [
+      'Darth Vader With Bad Asthma',
+      'Alien Trying to Laugh Like a Human',
+      'Robot Falling Deeply in Love',
+      'Spaceship Running Out of Gas',
+      'Lightsaber With a Dying Battery',
+    ],
+  },
+  {
+    category: 'Bad Musicians',
+    words: [
+      'Soprano Shattering a Wine Glass',
+      'Elementary School Recorder Concert',
+      'Bagpipes Falling Down the Stairs',
+      'Voice Cracking on a High Note',
+      'Kazoo Playing a Sad Funeral March',
+    ],
+  },
+  {
+    category: 'Dad Energy',
+    words: [
+      'Dad Sneeze That Shakes the Windows',
+      'Dad Standing Up From a Low Couch',
+      'Dad Whistling While Fixing Nothing',
+      'Dad Clearing Throat for 10 Seconds',
+      'Dad Snoring So Loud He Wakes Himself Up',
+    ],
+  },
+  {
+    category: 'Spicy Food Regret',
+    words: [
+      'Biting Into a Ghost Pepper',
+      'Chugging Milk to Save Your Soul',
+      'Coughing on Cinnamon Powder',
+      'Wasabi Hitting Your Sinuses',
+      'Scalding Pizza Cheese Burning Your Mouth',
+    ],
+  },
+  {
+    category: 'Gym Embarrassment',
+    words: [
+      'Treadmill Spit-Out Wipeout',
+      'Way Too Loud Weightlifting Grunt',
+      'Pulling a Hamstring Mid-Sprint',
+      'Shaking While Holding a 2-Minute Plank',
+      'Yoga Fart Covered Up With a Cough',
+    ],
+  },
+  {
+    category: 'Cartoon Slapstick',
+    words: [
+      'Slipping on a Banana Peel Into Orbit',
+      'Piano Falling From a 10th-Story Window',
+      'Running in Place Before Taking Off',
+      'Getting Bonked With a Frying Pan',
+      'Deflating Like a Punched Balloon',
+    ],
+  },
+  {
+    category: 'Morning Panic',
+    words: [
+      'Waking Up 2 Hours Late Panic',
+      'Biting Your Own Tongue While Yawning',
+      'Drinking Orange Juice After Toothpaste',
+      'Sitting on an Ice-Cold Toilet Seat',
+      'Throwing a Ringing Alarm Across the Room',
+    ],
+  },
+  {
+    category: 'Chaotic Cooking',
+    words: [
+      'Hot Grease Splattering on Your Arm',
+      'Microwave Exploding a Covered Bowl',
+      'Smoke Alarm Shrieking Over Burnt Toast',
+      'Blender Turned On Without the Lid',
+      'Chopping Onions While Loudly Sobbing',
+    ],
+  },
+  {
+    category: 'Roller Coaster Terror',
+    words: [
+      'Chain Lift Regret Getting Louder',
+      'Voice Leaving Your Body on the Drop',
+      'Tough Scream Turning High-Pitched',
+      'Stomach Dropping Through the Floor',
+      'Shaky Nervous Laugh After the Ride',
+    ],
+  },
+  {
+    category: 'Spooky But Silly',
+    words: [
+      'Ghost Who Is Afraid of the Dark',
+      'Witch Cackling Then Choking on Spit',
+      'Skeleton Falling Apart Like Bowling Pins',
+      'Haunted House Visitor Screaming Early',
+      'Demon Possessing a Squeaky Toy',
+    ],
+  },
+  {
+    category: 'Caveman Discoveries',
+    words: [
+      'Caveman Touching Fire for the First Time',
+      'Caveman Tasting Sour Lemon Juice',
+      'Caveman Inventing the Stubbed Toe',
+      'Caveman Hearing Dubstep',
+      'Caveman Seeing His Own Reflection',
+    ],
+  },
+  {
+    category: 'Late-Night Chaos',
+    words: [
+      'Loud Snort-Laugh at a Serious Moment',
+      'Hiccups That Refuse to Stop',
+      'Tripping Over Absolutely Nothing',
+      'Yawning So Big Your Jaw Pops',
+      'Drunk Karaoke Missing Every Note',
+    ],
+  },
+  {
+    category: 'Gamer Rage',
+    words: [
+      'Dying to the Boss at 1% HP',
+      'Lag Spike Ruining a Winning Play',
+      'Controller Flying Into a Pillow',
+      'Whisper-Screaming So Mom Doesn’t Hear',
+      'Victory Screech After 50 Tries',
+    ],
+  },
+  {
+    category: 'Bug Panic',
+    words: [
+      'Mosquito Buzzing Right Inside Your Ear',
+      'Cockroach Suddenly Starting to Fly',
+      'Walking Face-First Into a Spiderweb',
+      'Bee Chasing You Around a Picnic',
+      'Slapping Yourself and Missing the Fly',
+    ],
+  },
+  {
+    category: 'Doctor & Dentist Dread',
+    words: [
+      'Trying to Answer the Dentist Mid-Drill',
+      'Cold Stethoscope on Your Bare Back',
+      'Nervous Giggle Before a Giant Shot',
+      'Gagging on the Tongue Depressor',
+      'Knee Reflex Kicking the Doctor',
+    ],
+  },
+  {
+    category: 'Medieval Mishaps',
+    words: [
+      'Knight Sneezing Inside a Metal Helmet',
+      'Dragon With a Terrible Sore Throat',
+      'Catapult Launching Way Too Short',
+      'Jester Tripping in Front of the King',
+      'Peasant Getting Splat With a Tomato',
+    ],
+  },
+  {
+    category: 'Sports Blooper Reel',
+    words: [
+      'Foul Ball Straight to the Groin',
+      'Golf Swing Whiffing Complete Air',
+      'Bowling Ball Dropped Behind You',
+      'Goalie Diving the Completely Wrong Way',
+      'Referee Accidentally Swallowing Whistle',
+    ],
+  },
+  {
+    category: 'Baby & Toddler Mayhem',
+    words: [
+      'Baby Tasting a Sour Lemon',
+      'Toddler Discovering an Echo Chamber',
+      'Baby Evil-Giggling in the Dark',
+      'Blowing a Giant Wet Spit Raspberry',
+      'Toddler Meltdown Over the Wrong Cup',
+    ],
+  },
+  {
+    category: 'Flight & Travel Pain',
+    words: [
+      'Turbulence Making Everyone Gasp',
+      'Ears Finally Popping Mid-Flight',
+      'Middle Seat Neighbor Snoring Loudly',
+      'Sprinting Through Airport in Flip-Flops',
+      'Crying Baby Directly Behind Your Seat',
+    ],
+  },
+  {
+    category: 'Weird Mouth Noises',
+    words: [
+      'Inhaling Helium and Giggling',
+      'Gargling Mouthwash Like an Opera',
+      'Sucking the Last Drop Through a Straw',
+      'Slurping Spaghetti Way Too Fast',
+      'Chewing Ice Next to Someone Studying',
+    ],
+  },
+  {
+    category: 'Dramatic Soap Opera',
+    words: [
+      'Triple Dramatic Gasp on a Plot Twist',
+      'Overacted Slow-Motion Fake Faint',
+      'Evil Twin Laughing Behind a Curtain',
+      'Dramatic Slap Across the Face',
+      'Ugly-Crying Into a Tub of Ice Cream',
+    ],
+  },
+  {
+    category: 'Action Hero Clichés',
+    words: [
+      'Over-the-Top Kung Fu Battle Cry',
+      'Slow-Motion Dive Through Glass',
+      'Cool Guy Walking Away From Explosion',
+      'Charging Up a Ridiculously Giant Laser',
+      'Dramatic Noooo Falling Off a Cliff',
+    ],
+  },
+  {
+    category: 'Broken Machines',
+    words: [
+      '1998 Car Refusing to Turn Over',
+      'Shopping Cart With One Evil Wheel',
+      'Old Dial-Up Modem Screaming in Pain',
+      'Printer Eating Your Only Resume',
+      'Angrily Shaking a Stuck Vending Machine',
+    ],
+  },
+  {
+    category: 'Wild Nature Drama',
+    words: [
+      'Bear Waking Up From Hibernation Hangry',
+      'Seagull Stealing a Whole Sandwich',
+      'Elephant Sneezing Out a Trumpet',
+      'Monkey Stealing a Tourist’s Sunglasses',
+      'Flamingo Losing Its Balance',
+    ],
+  },
+  {
+    category: 'Party Disasters',
+    words: [
+      'Champagne Cork Hitting the Ceiling Fan',
+      'DJ Accidentally Unplugging the Music',
+      'Piñata Swing Missing and Hitting Dad',
+      'Balloon Slowly Squeaking Out Air',
+      'Confetti Cannon Going Off in Your Face',
+    ],
+  },
+  {
+    category: 'School Nightmares',
+    words: [
+      'Fingernails Scraping a Chalkboard',
+      'Loud Gum Pop in a Silent Classroom',
+      'Awkwardly Clearing Throat Into a Mic',
+      'Desk Squeaking Every Time You Move',
+      'School Bell Interrupting a Sneeze',
+    ],
+  },
+  {
+    category: 'Stealth Mission Fails',
+    words: [
+      'Floorboard Creaking on a Midnight Snack',
+      'Chip Bag Sounding Like a Chainsaw',
+      'Microwave Beeping at 0:01 Too Late',
+      'Dropping Keys Outside a Sleeping Room',
+      'Tripping Over the Dog in Pitch Black',
+    ],
+  },
+  {
+    category: 'Superpowers Backfiring',
+    words: [
+      'Super Speed Stopping Way Too Late',
+      'Laser Eyes Accidentally Melting Toast',
+      'Invisible Hero Stepping on a Squeaky Toy',
+      'Flying Superhero Hitting a Pigeon',
+      'Psychic Brain Overheating and Popping',
+    ],
+  },
+  {
+    category: 'Cursed Karaoke & Vocals',
+    words: [
+      'Yodeling Inside a Tiny Elevator',
+      'Throat Singing at a Birthday Party',
+      'Auto-Tune Glitching on a High Note',
+      'Beatboxing While Totally Out of Breath',
+      'Whistling a Tune Completely Out of Key',
+    ],
+  },
+  {
+    category: 'Fantasy Tavern Chaos',
+    words: [
+      'Wizard Sneezing and Casting Fireball',
+      'Goblin Cackling Under the Table',
+      'Barbarian Stubbing Toe on a Chest',
+      'Bard Breaking a Lute String Mid-Ballad',
+      'Potion Turning You Into a Frog',
+    ],
+  },
+  {
+    category: 'Winter Wipeouts',
+    words: [
+      'Slipping on Black Ice Forever',
+      'Snowball Directly Down Your Shirt',
+      'Teeth Chattering Like a Jackhammer',
+      'Tongue Stuck to a Frozen Metal Pole',
+      'Sled Crashing Straight Into a Bush',
+    ],
+  },
+  {
+    category: 'Ocean & Beach Fails',
+    words: [
+      'Giant Wave Knocking Off Your Swimsuit',
+      'Crab Pinching Your Big Toe',
+      'Accidentally Swallowing Salty Ocean Water',
+      'Sunburn Getting Slapped by a Friend',
+      'Dolphin Laughing at Your Wipeout',
+    ],
+  },
+  {
+    category: 'Pirate Ship Problems',
+    words: [
+      'Pirate Getting a Splinter on His Peg Leg',
+      'Seasick Sailor Leaning Over the Rail',
+      'Parrot Squawking Over a Cannon Blast',
+      'Cannon Misfiring With a Sad Poot',
+      'Walking the Plank Belly Flop',
+    ],
+  },
+  {
+    category: 'Phone & Tech Panic',
+    words: [
+      'Pocket Butt-Dial Rustling and Sighing',
+      'Phone Falling Face-Down on Concrete',
+      'Phone Buzzing Off the Table and Dropping',
+      'Giant Burp Then Panicked Mute Click',
+      'Earbuds Blasting Max Volume by Mistake',
+    ],
+  },
+  {
+    category: 'Old-Timey Cartoon Music',
+    words: [
+      'Sad Trombone Wah-Wah-Wah-Waaah',
+      'Slide Whistle Falling Down a Well',
+      'Tip-Toeing Pizzicato Sneak',
+      'Spring Boing Vibrating Forever',
+      'Record Scratch Freezing the Whole Room',
+    ],
+  },
+  {
+    category: 'Chaotic Restaurant',
+    words: [
+      'Waiter Dropping a Tower of Plates',
+      'Ketchup Bottle Making an Awkward Pffft',
+      'Sizzling Fajitas Terrifying the Table',
+      'Biting Into an Unpopped Popcorn Kernel',
+      'Spitting Out Scalding Hot Coffee',
+    ],
+  },
+  {
+    category: 'Anime Battle Overkill',
+    words: [
+      'Powering Up Scream for Way Too Long',
+      '100-Punch Flurry in 3 Seconds',
+      'Teleporting Behind Your Enemy',
+      'Sword Draw Ringing Like a Church Bell',
+      'Dramatic Anime Groan Passing Out',
+    ],
+  },
+  {
+    category: 'Haunted Sleepover',
+    words: [
+      'Creepy Doll Laughing From the Closet',
+      'Floor Creaking Slowly Closer and Closer',
+      'Tree Branch Scratching the Window',
+      'Friend Jump-Scaring You From Behind',
+      'Everyone Screaming Over a Tiny Moth',
+    ],
+  },
+  {
+    category: 'Ranch & Barnyard Drama',
+    words: [
+      'Rooster With a Terrible Voice Crack',
+      'Donkey Laughing at Your Joke',
+      'Cow Getting Startled by a Tractor',
+      'Pig Sprinting Toward Dinner',
+      'Turkey Chorus Answering a Car Horn',
+    ],
+  },
+  {
+    category: 'Alien Abduction',
+    words: [
+      'Tractor Beam Lifting a Confused Cow',
+      'Alien Probe Beeping Menacingly',
+      'Martian Arguing in Angry Gibberish',
+      'Human Trying to Talk to Aliens in Beeps',
+      'UFO Parallel Parking in a Cornfield',
+    ],
+  },
+  {
+    category: 'Wild West Bloopers',
+    words: [
+      'Cowboy Trying to Whistle With Dry Lips',
+      'Horse Refusing to Stop Galloping',
+      'Good-Bad-Ugly Whistle Off Key',
+      'Ricochet Bullet Bouncing 6 Times',
+      'Saloon Piano Stopping When You Walk In',
+    ],
+  },
+  {
+    category: 'Weirdly Satisfying Sounds',
+    words: [
+      'Cracking Every Knuckle in a Row',
+      'Deep Bass Drop Shaking a Car Trunk',
+      'Soda Fizz Overflowing an Ice Glass',
+      'Cheek Pop Water Droplet Echo',
+      'Perfect Swish Followed by Airhorn',
+    ],
+  },
+  {
+    category: 'Cursed DJ Set',
+    words: [
+      'EDM Build-Up With the Saddest Drop Ever',
+      'Reggae Airhorn Spammed 5 Times',
+      'Vinyl Scratching Backwards in Panic',
+      'Mic Feedback Piercing Everyone’s Ears',
+      'Wobbly Dubstep Made Only With Your Mouth',
+    ],
+  },
+  {
+    category: 'Grandma & Grandpa Moments',
+    words: [
+      'Grandma Pinching Her Nose and Sneezing',
+      'Grandpa Discovering Spicy Salsa',
+      'Old Rocking Chair Screaming for Mercy',
+      'Hearing Aid Whistling at Dinner',
+      'Grandpa’s Knees Cracking Standing Up',
+    ],
+  },
+  {
+    category: 'Circus Catastrophes',
+    words: [
+      'Clown Car Squeezing Out 12 Clowns',
+      'Trapeze Artist Missing the Bar',
+      'Lion Yawning During the Big Trick',
+      'Tightrope Walker Wobbling Wildly',
+      'Human Cannonball Launching Into Jell-O',
+    ],
+  },
+  {
+    category: 'Petty Revenge',
+    words: [
+      'Evil Giggle After Hiding the Remote',
+      'Slamming a Door Way Harder Than Meant',
+      'Sarcastic Slow Clap',
+      'Aggressive Keyboard Typing an Email',
+      'Dramatic Eye Roll With a Huge Sigh',
+    ],
+  },
+  {
+    category: 'Theme Park Meltdowns',
+    words: [
+      'Bumper Car Getting T-Boned From Behind',
+      'Splash Mountain Soaking Only You',
+      'Winning a Giant Stuffed Bear Scream',
+      'Prize Wheel Stopping 1 Inch Short',
+      'Carousel Music Playing Way Too Slow',
+    ],
+  },
+  {
+    category: 'Extreme Sports Oops',
+    words: [
+      'Skateboard Shooting Out From Under You',
+      'Belly Flop Off the High Dive',
+      'Skydiver Screaming While Cheeks Flap',
+      'Snowboarder Yard-Sale Crash',
+      'Trampoline Double-Bounce Launch',
+    ],
+  },
+  {
+    category: 'Camping Gone Wrong',
+    words: [
+      'Coyotes Howling Right Outside Your Tent',
+      'Bear Sniffing Your Cooler at Midnight',
+      'Air Mattress Deflating Under You Slowly',
+      'Zipper Stuck While Running From a Bee',
+      'Owl Judging You From a Tree',
+    ],
+  },
+  {
+    category: 'Office Chaos',
+    words: [
+      'Coffee Spilling Directly Onto Laptop',
+      'Swivel Chair Sinking Mid-Meeting',
+      'Gagging When Opening the Office Fridge',
+      'Frantic Fake Typing When Boss Walks By',
+      'Instant Regret Groan Sliding Out of Chair',
+    ],
+  },
+  {
+    category: 'Dating Disasters',
+    words: [
+      'Accidentally Snorting While Laughing',
+      'Spitting Out a Drink From Shock',
+      'Crunching Loud Food During a Quiet Movie',
+      'Voice Suddenly Going Two Octaves Higher',
+      'Choking on Your Own Saliva Mid-Flirt',
+    ],
+  },
+  {
+    category: 'Submarine & Deep Sea',
+    words: [
+      'Whale Singing a Breakup Song',
+      'Submarine Hull Creaking Under Pressure',
+      'Scuba Diver Seeing a Giant Shark',
+      'Sonar Ping Getting Way Too Close',
+      'Octopus Squirting Ink and Escaping',
+    ],
+  },
+  {
+    category: 'Epic Fails & Tripping',
+    words: [
+      'Tripping Up the Stairs in Public',
+      'Trying to Catch a Falling Phone and Kicking It',
+      'Walking Straight Into a Glass Door',
+      'Chair Tipping Backward at the Last Second',
+      'Dropping a Fresh Pizza Box Face Down',
+    ],
   },
 ];
 
@@ -333,8 +613,8 @@ export const AVATAR_COLORS = [
 ];
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const RECENT_CATEGORIES_KEY = 'soundoff_recent_categories_v1';
-const MAX_RECENT_CATEGORIES = 32;
+const RECENT_CATEGORIES_KEY = 'soundoff_recent_categories_v2';
+const MAX_RECENT_CATEGORIES = 30;
 
 function cryptoRandomInt(maxExclusive) {
   if (maxExclusive <= 1) return 0;

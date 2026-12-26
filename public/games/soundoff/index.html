@@ -6,7 +6,7 @@
     <title>SoundOff — JoshyGames</title>
     <meta
       name="description"
-      content="Record a 4-second sound effect on your phone and see if your friends can guess the secret word from a 5-word list."
+      content="Record a 5-second sound effect on your phone and see if your friends can guess the hilarious secret prompt."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,8 +14,8 @@
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles/tokens.css?v=11" />
-    <link rel="stylesheet" href="/games/soundoff/soundoff.css?v=11" />
+    <link rel="stylesheet" href="/styles/tokens.css?v=12" />
+    <link rel="stylesheet" href="/games/soundoff/soundoff.css?v=12" />
   </head>
   <body>
     <header class="game-topbar">
@@ -41,7 +41,7 @@
       <section id="view-entry" class="stage-view">
         <div class="entry-header">
           <h1>SoundOff</h1>
-          <p>Make a 4-second sound effect. Everyone else listens and guesses the secret word.</p>
+          <p>Make a 5-second sound effect. Everyone else listens and guesses the secret prompt.</p>
         </div>
 
         <div class="surface-card card-pad stack-md">
@@ -173,7 +173,7 @@
           <div class="role-heading">
             <span class="role-kicker is-coral">You are the Sound Maker</span>
             <h2>Make the highlighted sound</h2>
-            <p>No words allowed—only sound effects! Up to 4 seconds.</p>
+            <p>No real words—only sound effects, reactions, and voices! Up to 5 seconds.</p>
           </div>
 
           <ul class="word-list" id="maker-word-list"></ul>
@@ -185,7 +185,7 @@
             </div>
             <div class="recorder-meta">
               <span id="record-status-text">Ready to record</span>
-              <span class="mono-timer" id="record-timer-text">0.0s / 4.0s</span>
+              <span class="mono-timer" id="record-timer-text">0.0s / 5.0s</span>
             </div>
 
             <button type="button" class="btn btn-primary btn-block record-cta" id="record-btn">
@@ -337,6 +337,6 @@
       </section>
     </main>
 
-    <script type="module" src="/games/soundoff/app.js?v=11"></script>
+    <script type="module" src="/games/soundoff/app.js?v=12"></script>
   </body>
 </html>

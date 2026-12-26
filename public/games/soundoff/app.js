@@ -20,16 +20,16 @@ import {
   Timestamp,
   updateDoc,
   writeBatch,
-} from '/firebase-config.js?v=11';
+} from '/firebase-config.js?v=12';
 import {
   generateRoomCode,
   pickAvatarColor,
   pickPromptPack,
-} from '/games/soundoff/prompts.js?v=11';
+} from '/games/soundoff/prompts.js?v=12';
 
 normalizeLocalhostOrigin();
 
-const MAX_RECORD_MS = 4000;
+const MAX_RECORD_MS = 5000;
 const CORRECT_GUESS_POINTS = 100;
 const SOUND_MAKER_BONUS_PER_CORRECT = 50;
 const ROOM_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours of inactivity
@@ -378,9 +378,9 @@ function resetRecorderState() {
   state.recordedDurationMs = 0;
   state.isRecording = false;
   els.recordProgressFill.style.width = '0%';
-  els.recordTimerText.textContent = '0.0s / 4.0s';
+  els.recordTimerText.textContent = '0.0s / 5.0s';
   els.recordStatusText.textContent = 'Ready to record';
-  els.recordBtn.textContent = 'Tap to Record (4s max)';
+  els.recordBtn.textContent = 'Tap to Record (5s max)';
   els.recordBtn.classList.remove('is-recording');
   els.recordBtn.classList.remove('hidden');
   els.recordPreviewActions.classList.add('hidden');
@@ -680,7 +680,7 @@ async function startRecording() {
         }
 
         if (dataUrl.length > 440000) {
-          showBanner('Clip was too large to send. Try a shorter sound under 4 seconds.');
+          showBanner('Clip was too large to send. Try a shorter sound under 5 seconds.');
           resetRecorderState();
           return;
         }
@@ -708,7 +708,7 @@ async function startRecording() {
       const elapsed = Date.now() - state.recordStartTime;
       const clamped = Math.min(elapsed, MAX_RECORD_MS);
       els.recordProgressFill.style.width = `${(clamped / MAX_RECORD_MS) * 100}%`;
-      els.recordTimerText.textContent = `${(clamped / 1000).toFixed(1)}s / 4.0s`;
+      els.recordTimerText.textContent = `${(clamped / 1000).toFixed(1)}s / 5.0s`;
       if (elapsed >= MAX_RECORD_MS && state.mediaRecorder?.state === 'recording') {
         state.mediaRecorder.stop();
       }
