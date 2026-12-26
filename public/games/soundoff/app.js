@@ -160,6 +160,7 @@ const state = {
   autoRevealTriggeredKey: '',
   autoRevealTimer: 0,
   initializingRoundKey: '',
+  isInitializingRound: false,
 };
 
 // Helpers
@@ -650,13 +651,16 @@ function leaveRoom() {
   state.isSubmittingGuess = false;
   state.autoRevealTriggeredKey = '';
   state.initializingRoundKey = '';
+  state.isInitializingRound = false;
   clearBanner();
   updateTopbar();
   showView('entry');
 }
 
-function syncSecretSubscription() {
+function syncSecretSubscription(retryCount = 0) {
   if (state.mode !== 'online' || !state.user || !state.roomCode || !state.room) return;
+  if (state.isInitializingRound) return;
+
   const uid = state.user.uid;
   const gameNum = state.room.gameNumber || 1;
   const roundNum = state.room.roundNumber || 0;
@@ -692,10 +696,20 @@ function syncSecretSubscription() {
     (snap) => {
       if (snap.exists()) {
         state.secretWord = snap.data().targetWord || '';
+        clearBanner();
         renderActiveRoom();
       }
     },
     (err) => {
+      state.secretWatchedRound = '';
+      if (state.secretUnsub) {
+        state.secretUnsub();
+        state.secretUnsub = null;
+      }
+      if (retryCount < 2 && state.mode === 'online' && state.room?.roundNumber === roundNum) {
+        setTimeout(() => syncSecretSubscription(retryCount + 1), 650);
+        return;
+      }
       try {
         handleFirestoreError(err, OperationType.GET, secretPath);
       } catch {
@@ -1154,10 +1168,15 @@ async function ensureMakerRoundInitialized() {
   const roundDocId = `g${gameNum}_r${roundNum}`;
   if (state.initializingRoundKey === roundDocId) return;
   state.initializingRoundKey = roundDocId;
+  state.isInitializingRound = true;
 
   try {
     const existingRound = await getDoc(doc(db, 'rooms', state.roomCode, 'rounds', roundDocId));
-    if (existingRound.exists()) return;
+    if (existingRound.exists()) {
+      state.isInitializingRound = false;
+      syncSecretSubscription();
+      return;
+    }
 
     const syncedUsedCategories = state.rounds
       .filter((r) => r.promptCategory)
@@ -1190,8 +1209,6 @@ async function ensureMakerRoundInitialized() {
     });
     await batch.commit();
     state.secretWord = pack.targetWord;
-    syncSecretSubscription();
-    renderActiveRoom();
   } catch (err) {
     state.initializingRoundKey = '';
     if (!getCurrentRoundDoc() && state.room?.status === 'recording') {
@@ -1201,6 +1218,10 @@ async function ensureMakerRoundInitialized() {
         showBanner('Could not draw your prompt for this round. Please refresh.');
       }
     }
+  } finally {
+    state.isInitializingRound = false;
+    syncSecretSubscription();
+    renderActiveRoom();
   }
 }
 

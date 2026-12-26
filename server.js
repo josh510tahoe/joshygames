@@ -32,7 +32,7 @@ app.use(
         filePath.endsWith('.js') ||
         filePath.endsWith('.css')
       ) {
-        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Cache-Control', 'no-store, max-age=0');
       } else {
         res.setHeader('Cache-Control', 'public, max-age=3600');
       }
