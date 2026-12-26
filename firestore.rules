@@ -60,7 +60,7 @@ rules_version = '2';
 //           host (lobby -> recording for round 1; finished -> lobby with gameNumber + 1),
 //           any room member (reveal -> recording enforcing deterministic turn rotation + atomic wipe of finished round's audio; reveal -> finished when roundNumber >= totalRounds + atomic wipe of finished round's audio),
 //           active soundMaker (recording -> guessing, atomic with rounds/{roundId} audio upload),
-//           active soundMaker or host (after locking in own guess) (guessing -> reveal, atomic with rounds/{roundId} verified reveal);
+//           active soundMaker ONLY (guessing -> reveal, atomic with rounds/{roundId} verified reveal);
 //   delete: denied (handled automatically by Firestore TTL).
 // - /rooms/{roomCode}/players/{playerUid}:
 //   get, list: authenticated room members;
@@ -72,11 +72,11 @@ rules_version = '2';
 //   create: active soundMaker ONLY during active recording, atomic with secrets/{roundId} create;
 //   update: while room is active, for current round only:
 //           active soundMaker once (set audio fields during atomic recording -> guessing),
-//           active soundMaker or host-after-guess once (set verified revealedWord during atomic guessing -> reveal),
+//           active soundMaker ONLY once (set verified revealedWord during atomic guessing -> reveal),
 //           any room member (wipe audioDataUrl/audioMimeType/audioDurationMs to empty/0 during atomic reveal -> recording or reveal -> finished);
 //   delete: denied.
 // - /rooms/{roomCode}/secrets/{roundId}:
-//   get: active soundMaker, OR host during current round's guessing ONLY after locking in their own guess; list: denied;
+//   get: active soundMaker ONLY; list: denied;
 //   create: active soundMaker ONLY during active recording, atomic with rounds/{roundId} create;
 //   update, delete: denied.
 // - /rooms/{roomCode}/guesses/{guessId}:
@@ -338,13 +338,7 @@ service cloud.firestore {
     function isAdvancingToReveal(roomCode) {
       return resource.data.status == 'guessing'
         && request.resource.data.status == 'reveal'
-        && (
-          request.auth.uid == resource.data.soundMakerUid
-          || (
-            request.auth.uid == resource.data.hostUid
-            && exists(/databases/$(database)/documents/rooms/$(roomCode)/guesses/$('g' + string(resource.data.gameNumber) + '_r' + string(resource.data.roundNumber) + '_' + request.auth.uid))
-          )
-        )
+        && request.auth.uid == resource.data.soundMakerUid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'expiresAt'])
         && existsAfter(roundPath(roomCode, 'g' + string(resource.data.gameNumber) + '_r' + string(resource.data.roundNumber)))
         && getAfter(roundPath(roomCode, 'g' + string(resource.data.gameNumber) + '_r' + string(resource.data.roundNumber))).data.revealedWord.size() > 0;
@@ -493,13 +487,7 @@ service cloud.firestore {
               && request.resource.data.audioDurationMs >= 200)
             || (getRoom(roomCode).status == 'guessing'
               && getRoomAfter(roomCode).status == 'reveal'
-              && (
-                request.auth.uid == resource.data.soundMakerUid
-                || (
-                  request.auth.uid == getRoom(roomCode).hostUid
-                  && exists(/databases/$(database)/documents/rooms/$(roomCode)/guesses/$(roundId + '_' + request.auth.uid))
-                )
-              )
+              && request.auth.uid == resource.data.soundMakerUid
               && resource.data.revealedWord == ''
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                 'revealedWord', 'updatedAt'
@@ -523,16 +511,7 @@ service cloud.firestore {
       match /secrets/{roundId} {
         allow get: if resource != null
           && isRoomMember(roomCode)
-          && (
-            request.auth.uid == resource.data.soundMakerUid
-            || (
-              request.auth.uid == getRoom(roomCode).hostUid
-              && getRoom(roomCode).status == 'guessing'
-              && resource.data.gameNumber == getRoom(roomCode).gameNumber
-              && resource.data.roundNumber == getRoom(roomCode).roundNumber
-              && exists(/databases/$(database)/documents/rooms/$(roomCode)/guesses/$(roundId + '_' + request.auth.uid))
-            )
-          );
+          && request.auth.uid == resource.data.soundMakerUid;
         allow list: if false;
 
         allow create: if isRoomMember(roomCode)

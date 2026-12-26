@@ -20,12 +20,12 @@ import {
   Timestamp,
   updateDoc,
   writeBatch,
-} from '/firebase-config.js?v=9';
+} from '/firebase-config.js?v=10';
 import {
   generateRoomCode,
   pickAvatarColor,
   pickPromptPack,
-} from '/games/soundoff/prompts.js?v=9';
+} from '/games/soundoff/prompts.js?v=10';
 
 normalizeLocalhostOrigin();
 
@@ -133,8 +133,6 @@ const els = {
   makerGuessTally: document.getElementById('maker-guess-tally'),
   makerWaitSubtext: document.getElementById('maker-wait-subtext'),
   revealRoundBtn: document.getElementById('reveal-round-btn'),
-  hostOverrideReveal: document.getElementById('host-override-reveal'),
-  hostRevealBtn: document.getElementById('host-reveal-btn'),
 
   revealRoundTag: document.getElementById('reveal-round-tag'),
   revealCategoryTag: document.getElementById('reveal-category-tag'),
@@ -1946,6 +1944,7 @@ async function submitGuess(word) {
 async function revealCurrentRound() {
   clearBanner();
   if (!state.room || state.room.status !== 'guessing') return;
+  if (state.mode === 'online' && getCurrentUid() !== state.room.soundMakerUid) return;
   const gameNum = state.room.gameNumber || 1;
   const roundNum = state.room.roundNumber;
   const roundDocId = `g${gameNum}_r${roundNum}`;
@@ -2301,7 +2300,6 @@ function renderActiveRoom() {
 
     els.guesserChoiceWrap.classList.toggle('hidden', isMaker);
     els.makerRevealWrap.classList.toggle('hidden', !isMaker);
-    els.hostOverrideReveal.classList.toggle('hidden', !isHost || isMaker || !myGuess);
 
     if (isMaker) {
       els.guessKicker.textContent = 'Your Sound is Live';
@@ -2666,7 +2664,6 @@ els.confirmGuessBtn.addEventListener('click', () => {
 });
 
 els.revealRoundBtn.addEventListener('click', revealCurrentRound);
-els.hostRevealBtn.addEventListener('click', revealCurrentRound);
 
 els.revealReplayBtn.addEventListener('click', () => {
   playCurrentRoundAudio({ trackGuessBar: false });
